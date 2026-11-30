@@ -11,7 +11,12 @@ import 'audit_service.dart';
 
 class AiService {
   /// The Groq model in one single constant as specified
-  static const String groqModel = 'llama-3.3-70b-versatile';
+  static const String groqModel = 'qwen/qwen3.8-27b';
+  static const List<String> fallbackModels = [
+    'qwen/qwen3.8-27b',
+    'openai/gpt-oss-120b',
+    'openai/gpt-oss-20b',
+  ];
   static const String _groqEndpoint = 'https://api.groq.com/openai/v1/chat/completions';
   static const double _temperature = 0.2;
 
@@ -74,45 +79,56 @@ $contextJson
       {'role': 'user', 'content': question},
     ];
 
-    try {
-      final response = await http
-          .post(
-            Uri.parse(_groqEndpoint),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $apiKey',
-            },
-            body: jsonEncode({
-              'model': groqModel,
-              'temperature': _temperature,
-              'messages': messages,
-              'max_tokens': 800,
-            }),
-          )
-          .timeout(const Duration(seconds: 25));
+    Exception? lastException;
 
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(utf8.decode(response.bodyBytes));
-        final content = decoded['choices']?[0]?['message']?['content'] as String?;
-        return content?.trim() ?? 'Désolé, aucune réponse générée.';
-      } else if (response.statusCode == 401) {
-        throw Exception(AppStrings.aiErrorApiKey);
-      } else if (response.statusCode == 429) {
-        throw Exception(AppStrings.aiErrorRateLimit);
-      } else {
-        throw Exception('Erreur Groq (${response.statusCode}) : ${response.body}');
+    for (final model in fallbackModels) {
+      try {
+        final response = await http
+            .post(
+              Uri.parse(_groqEndpoint),
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer $apiKey',
+              },
+              body: jsonEncode({
+                'model': model,
+                'temperature': _temperature,
+                'messages': messages,
+                'max_tokens': 800,
+              }),
+            )
+            .timeout(const Duration(seconds: 25));
+
+        if (response.statusCode == 200) {
+          final decoded = jsonDecode(utf8.decode(response.bodyBytes));
+          final content = decoded['choices']?[0]?['message']?['content'] as String?;
+          return content?.trim() ?? 'Désolé, aucune réponse générée.';
+        } else if (response.statusCode == 404 ||
+            (response.statusCode == 400 && response.body.contains('decommissioned'))) {
+          // Model deprecated/not found; fallback to next
+          continue;
+        } else if (response.statusCode == 401) {
+          throw Exception(AppStrings.aiErrorApiKey);
+        } else if (response.statusCode == 429) {
+          throw Exception(AppStrings.aiErrorRateLimit);
+        } else {
+          throw Exception('Erreur Groq (${response.statusCode}) : ${response.body}');
+        }
+      } on SocketException {
+        throw Exception(AppStrings.aiErrorNetwork);
+      } on TimeoutException {
+        throw Exception(AppStrings.aiErrorTimeout);
+      } catch (e) {
+        if (e.toString().contains('Failed to fetch') || e.toString().contains('XMLHttpRequest')) {
+          throw Exception(
+            'Erreur d\'accès réseau/CORS navigateur. Pour tester sur Web, lancez Chrome avec les drapeaux CORS ou utilisez l\'émulateur Android. En production, un proxy Firebase Cloud Function est recommandé.',
+          );
+        }
+        lastException = e is Exception ? e : Exception(e.toString());
       }
-    } on SocketException {
-      throw Exception(AppStrings.aiErrorNetwork);
-    } on TimeoutException {
-      throw Exception(AppStrings.aiErrorTimeout);
-    } catch (e) {
-      if (e.toString().contains('Failed to fetch') || e.toString().contains('XMLHttpRequest')) {
-        throw Exception(
-          'Erreur d\'accès réseau/CORS navigateur. Pour tester sur Web, lancez Chrome avec les drapeaux CORS ou utilisez l\'émulateur Android. En production, un proxy Firebase Cloud Function est recommandé.',
-        );
-      }
-      rethrow;
     }
+
+    if (lastException != null) throw lastException;
+    throw Exception('Aucun modèle IA disponible actuellement.');
   }
 }
