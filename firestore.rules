@@ -10,7 +10,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isAuthenticated();
       allow create, update: if isAuthenticated();
-      allow delete: if false;
+      allow delete: if isAuthenticated();
     }
 
     // SECTIONS COLLECTION
