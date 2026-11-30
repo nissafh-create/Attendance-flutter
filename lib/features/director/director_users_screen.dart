@@ -7,6 +7,7 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/timetable_service.dart';
+import '../../services/seed_service.dart';
 
 class DirectorUsersScreen extends StatefulWidget {
   const DirectorUsersScreen({super.key});
@@ -21,6 +22,7 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
 
   UserRole? _filterRole;
   String _searchQuery = '';
+  bool _isSeeding = false;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +56,17 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 ),
                 onPressed: () => _openAddUserDialog(context, director),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                icon: _isSeeding
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.cloud_upload_outlined, size: 18),
+                label: const Text('Charger les 19 classes, 10 profs et 60 élèves', style: TextStyle(fontSize: 12)),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                ),
+                onPressed: _isSeeding ? null : () => _confirmSeedData(context, director),
               ),
             ],
           ),
@@ -205,6 +218,57 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
           fontSize: 10,
           fontWeight: FontWeight.bold,
         ),
+      ),
+    );
+  }
+
+  void _confirmSeedData(BuildContext context, UserModel director) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Charger les données académiques'),
+        content: const Text(
+          'Voulez-vous charger automatiquement dans la base de données :\n\n'
+          '• 4 Filières / Sections\n'
+          '• 19 Classes (TI, DSI, RSI, EMB)\n'
+          '• 10 Professeurs avec spécialités\n'
+          '• 60 Étudiants tunisiens répartis dans les classes',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(ctx);
+              setState(() => _isSeeding = true);
+              try {
+                await SeedService().seedTunisianAcademicData(director);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Les 19 classes, 10 professeurs et 60 étudiants ont été enregistrés avec succès dans Firestore !'),
+                      backgroundColor: AppTheme.statusPresentText,
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Erreur : $e'),
+                      backgroundColor: AppTheme.statusAbsentText,
+                    ),
+                  );
+                }
+              } finally {
+                if (mounted) setState(() => _isSeeding = false);
+              }
+            },
+            child: const Text('Confirmer et charger'),
+          ),
+        ],
       ),
     );
   }
