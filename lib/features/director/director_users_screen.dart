@@ -255,23 +255,8 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                       stream: _timetableService.getClassesStream(),
                       builder: (context, snapClasses) {
                         final classes = snapClasses.data ?? [];
-                        if (classes.isEmpty) {
-                          return TextField(
-                            decoration: const InputDecoration(
-                              labelText: AppStrings.classLabel,
-                              hintText: 'Ex: Terminale S1',
-                              helperText: 'Saisie libre (ou créez des classes dans Emploi du temps)',
-                            ),
-                            onChanged: (val) => selectedClass = val.trim(),
-                          );
-                        }
-
-                        // If classes exist, ensure selectedClass is in list or null
-                        final classNames = classes.map((c) => c.name).toList();
-                        final currentValue = classNames.contains(selectedClass) ? selectedClass : null;
-
                         return DropdownButtonFormField<String>(
-                          value: currentValue,
+                          value: selectedClass,
                           decoration: const InputDecoration(labelText: AppStrings.classLabel),
                           items: classes.map((c) {
                             return DropdownMenuItem(value: c.name, child: Text(c.name));
@@ -362,22 +347,8 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                     stream: _timetableService.getClassesStream(),
                     builder: (context, snapClasses) {
                       final classes = snapClasses.data ?? [];
-                      if (classes.isEmpty) {
-                        return TextField(
-                          controller: TextEditingController(text: selectedClass),
-                          decoration: const InputDecoration(
-                            labelText: AppStrings.classLabel,
-                            hintText: 'Ex: Terminale S1',
-                          ),
-                          onChanged: (val) => selectedClass = val.trim(),
-                        );
-                      }
-
-                      final classNames = classes.map((c) => c.name).toList();
-                      final currentValue = classNames.contains(selectedClass) ? selectedClass : null;
-
                       return DropdownButtonFormField<String>(
-                        value: currentValue,
+                        value: selectedClass,
                         decoration: const InputDecoration(labelText: AppStrings.classLabel),
                         items: classes.map((c) {
                           return DropdownMenuItem(value: c.name, child: Text(c.name));
