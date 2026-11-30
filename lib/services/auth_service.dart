@@ -28,27 +28,41 @@ class AuthService {
 
   /// Sign in with email and password
   Future<UserModel> signIn(String email, String password) async {
-    final credential = await _auth.signInWithEmailAndPassword(
-      email: email.trim(),
-      password: password,
-    );
+    try {
+      final credential = await _auth.signInWithEmailAndPassword(
+        email: email.trim(),
+        password: password,
+      );
 
-    final uid = credential.user!.uid;
-    final doc = await _firestore.collection('users').doc(uid).get();
+      final uid = credential.user!.uid;
+      final doc = await _firestore.collection('users').doc(uid).get();
 
-    if (!doc.exists || doc.data() == null) {
-      await _auth.signOut();
-      throw Exception('Profil utilisateur introuvable dans Firestore.');
+      if (!doc.exists || doc.data() == null) {
+        await _auth.signOut();
+        throw Exception('Profil introuvable dans Firestore. Avez-vous créé le document users/$uid ?');
+      }
+
+      final userModel = UserModel.fromMap(doc.data()!, uid);
+
+      if (!userModel.active) {
+        await _auth.signOut();
+        throw Exception('Compte désactivé. Veuillez contacter l\'administration.');
+      }
+
+      return userModel;
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'invalid-api-key' || e.message?.contains('API key not valid') == true) {
+        throw Exception('Clé Firebase invalide. Veuillez exécuter flutterfire configure avec votre vrai projet.');
+      } else if (e.code == 'user-not-found' || e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        throw Exception('Email ou mot de passe incorrect.');
+      } else if (e.code == 'user-disabled') {
+        throw Exception('Ce compte utilisateur a été désactivé.');
+      } else if (e.code == 'operation-not-allowed') {
+        throw Exception('L\'authentification par Email/Mot de passe n\'est pas activée dans la console Firebase.');
+      } else {
+        throw Exception(e.message ?? 'Erreur d\'authentification (${e.code})');
+      }
     }
-
-    final userModel = UserModel.fromMap(doc.data()!, uid);
-
-    if (!userModel.active) {
-      await _auth.signOut();
-      throw Exception('Compte désactivé. Veuillez contacter l\'administration.');
-    }
-
-    return userModel;
   }
 
   /// Sends a password reset email
