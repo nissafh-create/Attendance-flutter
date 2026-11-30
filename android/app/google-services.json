@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "549831642337",
+    "project_id": "attendance-flutter-e2399",
+    "storage_bucket": "attendance-flutter-e2399.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:549831642337:android:9c18bbbc446e0e416e7ba0",
+        "android_client_info": {
+          "package_name": "mobile.attendance"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDGw2X-VqM-zv8HGvfxxboncI91j-hDHGw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
