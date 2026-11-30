@@ -6,7 +6,8 @@ class UserModel {
   final String fullName;
   final String email;
   final UserRole role;
-  final String? classId;
+  final String? classId; // For students
+  final String? specialty; // For teachers
   final bool active;
   final DateTime createdAt;
 
@@ -16,6 +17,7 @@ class UserModel {
     required this.email,
     required this.role,
     this.classId,
+    this.specialty,
     this.active = true,
     required this.createdAt,
   });
@@ -27,6 +29,7 @@ class UserModel {
       email: data['email'] as String? ?? '',
       role: UserRole.fromString(data['role'] as String?),
       classId: data['classId'] as String?,
+      specialty: data['specialty'] as String?,
       active: data['active'] as bool? ?? true,
       createdAt: data['createdAt'] != null
           ? (data['createdAt'] is Timestamp
@@ -42,6 +45,7 @@ class UserModel {
       'email': email,
       'role': role.keyName,
       'classId': classId,
+      'specialty': specialty,
       'active': active,
       'createdAt': Timestamp.fromDate(createdAt),
     };
@@ -52,6 +56,7 @@ class UserModel {
     String? email,
     UserRole? role,
     String? classId,
+    String? specialty,
     bool? active,
     DateTime? createdAt,
   }) {
@@ -61,6 +66,7 @@ class UserModel {
       email: email ?? this.email,
       role: role ?? this.role,
       classId: classId ?? this.classId,
+      specialty: specialty ?? this.specialty,
       active: active ?? this.active,
       createdAt: createdAt ?? this.createdAt,
     );

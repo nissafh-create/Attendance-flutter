@@ -82,6 +82,7 @@ class AuthService {
     required String fullName,
     required UserRole role,
     String? classId,
+    String? specialty,
     required UserModel directorUser,
   }) async {
     // Generate temporary random password
@@ -119,6 +120,7 @@ class AuthService {
         email: email.trim(),
         role: role,
         classId: classId,
+        specialty: specialty,
         active: true,
         createdAt: DateTime.now(),
       );
@@ -141,6 +143,7 @@ class AuthService {
           'email': newUser.email,
           'role': newUser.role.keyName,
           'classId': newUser.classId,
+          'specialty': newUser.specialty,
         },
       );
 
@@ -163,14 +166,16 @@ class AuthService {
     required UserModel targetUser,
     required String fullName,
     String? classId,
+    String? specialty,
     required UserModel directorUser,
   }) async {
     final batch = _firestore.batch();
     final userRef = _firestore.collection('users').doc(targetUser.uid);
 
-    final updates = {
+    final updates = <String, dynamic>{
       'fullName': fullName.trim(),
       'classId': classId,
+      'specialty': specialty,
     };
 
     batch.update(userRef, updates);
@@ -186,6 +191,7 @@ class AuthService {
       oldValue: {
         'fullName': targetUser.fullName,
         'classId': targetUser.classId,
+        'specialty': targetUser.specialty,
       },
       newValue: updates,
     );

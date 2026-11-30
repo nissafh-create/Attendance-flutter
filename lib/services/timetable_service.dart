@@ -15,9 +15,36 @@ class TimetableService {
         snap.docs.map((d) => SchoolClassModel.fromMap(d.data(), d.id)).toList());
   }
 
-  Future<void> createClass(String name, String level, UserModel director) async {
-    final doc = _firestore.collection('classes').doc();
-    final model = SchoolClassModel(id: doc.id, name: name, level: level);
+  static const List<String> defaultSections = [
+    'Information Technology',
+    'Development of Information Systems',
+    'Réseaux',
+    'Systèmes Embarqués',
+  ];
+
+  static const List<String> defaultYears = [
+    '1st year',
+    '2nd year',
+    '3rd year',
+  ];
+
+  Stream<List<String>> getSectionsStream() {
+    return _firestore.collection('sections').snapshots().map((snap) {
+      if (snap.docs.isEmpty) return defaultSections;
+      return snap.docs.map((d) => (d.data()['name'] as String?) ?? d.id).toList();
+    });
+  }
+
+  Future<void> createClass(
+      String name, String year, String section, UserModel director) async {
+    final docId = name.trim().toLowerCase();
+    final doc = _firestore.collection('classes').doc(docId);
+    final model = SchoolClassModel(
+      id: docId,
+      name: name.trim().toLowerCase(),
+      year: year,
+      section: section,
+    );
 
     final batch = _firestore.batch();
     batch.set(doc, model.toMap());

@@ -137,7 +137,7 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                           ],
                         ),
                         subtitle: Text(
-                          '${u.email}  •  ${u.role.labelFr}${u.classId != null ? " (${u.classId})" : ""}',
+                          '${u.email}  •  ${u.role.labelFr}${u.role == UserRole.student && u.classId != null ? " (${u.classId!.toUpperCase()})" : ""}${u.role == UserRole.teacher && u.specialty != null ? " - " + u.specialty! : ""}',
                           style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
                         ),
                         trailing: PopupMenuButton<String>(
@@ -212,6 +212,7 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
   void _openAddUserDialog(BuildContext context, UserModel director) {
     final nameCtrl = TextEditingController();
     final emailCtrl = TextEditingController();
+    final specialtyCtrl = TextEditingController();
     UserRole selectedRole = UserRole.student;
     String? selectedClass;
     bool isSubmitting = false;
@@ -259,11 +260,24 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                           value: selectedClass,
                           decoration: const InputDecoration(labelText: AppStrings.classLabel),
                           items: classes.map((c) {
-                            return DropdownMenuItem(value: c.name, child: Text(c.name));
+                            return DropdownMenuItem(
+                              value: c.name,
+                              child: Text('${c.name.toUpperCase()} (${c.section})'),
+                            );
                           }).toList(),
                           onChanged: (val) => setDialogState(() => selectedClass = val),
                         );
                       },
+                    ),
+                  ],
+                  if (selectedRole == UserRole.teacher) ...[
+                    const SizedBox(height: 16),
+                    TextField(
+                      controller: specialtyCtrl,
+                      decoration: const InputDecoration(
+                        labelText: 'Spécialité',
+                        hintText: 'Ex: Développement Web, Réseaux, IOT...',
+                      ),
                     ),
                   ],
                 ],
@@ -289,6 +303,7 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                             fullName: name,
                             role: selectedRole,
                             classId: selectedRole == UserRole.student ? selectedClass : null,
+                            specialty: selectedRole == UserRole.teacher ? specialtyCtrl.text.trim() : null,
                             directorUser: director,
                           );
 
@@ -326,6 +341,7 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
 
   void _openEditUserDialog(BuildContext context, UserModel user, UserModel director) {
     final nameCtrl = TextEditingController(text: user.fullName);
+    final specialtyCtrl = TextEditingController(text: user.specialty ?? '');
     String? selectedClass = user.classId;
 
     showDialog(
@@ -351,11 +367,21 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                         value: selectedClass,
                         decoration: const InputDecoration(labelText: AppStrings.classLabel),
                         items: classes.map((c) {
-                          return DropdownMenuItem(value: c.name, child: Text(c.name));
+                          return DropdownMenuItem(
+                            value: c.name,
+                            child: Text('${c.name.toUpperCase()} (${c.section})'),
+                          );
                         }).toList(),
                         onChanged: (val) => setDialogState(() => selectedClass = val),
                       );
                     },
+                  ),
+                ],
+                if (user.role == UserRole.teacher) ...[
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: specialtyCtrl,
+                    decoration: const InputDecoration(labelText: 'Spécialité'),
                   ),
                 ],
               ],
@@ -374,7 +400,8 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                   await _authService.updateUser(
                     targetUser: user,
                     fullName: name,
-                    classId: selectedClass,
+                    classId: user.role == UserRole.student ? selectedClass : null,
+                    specialty: user.role == UserRole.teacher ? specialtyCtrl.text.trim() : null,
                     directorUser: director,
                   );
                 },

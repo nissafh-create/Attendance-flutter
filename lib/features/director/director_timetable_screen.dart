@@ -191,8 +191,8 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
                       margin: const EdgeInsets.only(bottom: 10),
                       child: ListTile(
                         leading: const Icon(Icons.groups_outlined, color: Color(0xFF6B5ECE)),
-                        title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('Niveau : ${c.level}'),
+                        title: Text(c.name.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text('${c.year}  •  ${c.section}'),
                       ),
                     );
                   },
@@ -261,31 +261,71 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
 
   void _openAddClassDialog(UserModel director) {
     final nameCtrl = TextEditingController();
-    final levelCtrl = TextEditingController();
+    String selectedYear = TimetableService.defaultYears.first;
+    String selectedSection = TimetableService.defaultSections.first;
 
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Nouvelle Classe'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Nom (ex: Terminale S1)')),
-            const SizedBox(height: 12),
-            TextField(controller: levelCtrl, decoration: const InputDecoration(labelText: 'Niveau (ex: Lycée)')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text(AppStrings.cancel)),
-          ElevatedButton(
-            onPressed: () async {
-              if (nameCtrl.text.trim().isEmpty) return;
-              Navigator.pop(ctx);
-              await _timetableService.createClass(nameCtrl.text.trim(), levelCtrl.text.trim(), director);
-            },
-            child: const Text(AppStrings.save),
-          ),
-        ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            title: const Text('Nouvelle Classe'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'Nom de la classe (ex: ti11, dsi21)'),
+                  ),
+                  const SizedBox(height: 14),
+                  DropdownButtonFormField<String>(
+                    value: selectedYear,
+                    decoration: const InputDecoration(labelText: 'Année / Niveau'),
+                    items: TimetableService.defaultYears
+                        .map((y) => DropdownMenuItem(value: y, child: Text(y)))
+                        .toList(),
+                    onChanged: (val) {
+                      if (val != null) setDialogState(() => selectedYear = val);
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                  StreamBuilder<List<String>>(
+                    stream: _timetableService.getSectionsStream(),
+                    builder: (context, snap) {
+                      final sections = snap.data ?? TimetableService.defaultSections;
+                      if (!sections.contains(selectedSection)) {
+                        selectedSection = sections.first;
+                      }
+                      return DropdownButtonFormField<String>(
+                        value: selectedSection,
+                        decoration: const InputDecoration(labelText: 'Filière / Section'),
+                        items: sections
+                            .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                            .toList(),
+                        onChanged: (val) {
+                          if (val != null) setDialogState(() => selectedSection = val);
+                        },
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text(AppStrings.cancel)),
+              ElevatedButton(
+                onPressed: () async {
+                  final name = nameCtrl.text.trim();
+                  if (name.isEmpty) return;
+                  Navigator.pop(ctx);
+                  await _timetableService.createClass(name, selectedYear, selectedSection, director);
+                },
+                child: const Text(AppStrings.save),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
