@@ -13,6 +13,7 @@ import '../../services/auth_service.dart';
 import '../../services/claim_service.dart';
 import '../../services/stats_service.dart';
 import '../../services/timetable_service.dart';
+import '../../services/seed_service.dart';
 
 class DirectorDashboardScreen extends StatelessWidget {
   final VoidCallback onGoToClaims;
@@ -55,21 +56,56 @@ class DirectorDashboardScreen extends StatelessWidget {
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: AppTheme.seedDirector.withOpacity(0.4)),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Tableau de bord Direction',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.textCharcoal,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Tableau de bord Direction',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.textCharcoal,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Supervision globale de l\'établissement  •  ${director.fullName}',
+                        style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 6),
-                Text(
-                  'Supervision globale de l\'établissement  •  ${director.fullName}',
-                  style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    backgroundColor: Colors.white.withOpacity(0.8),
+                    foregroundColor: const Color(0xFF4C458A),
+                    side: const BorderSide(color: Color(0xFFC7B3E8)),
+                  ),
+                  icon: const Icon(Icons.auto_fix_high_rounded, size: 16),
+                  label: const Text('Données de démo', style: TextStyle(fontSize: 12)),
+                  onPressed: () async {
+                    try {
+                      await SeedService().seedInitialData(director);
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Classes, cours et séances de démo initialisés avec succès !'),
+                            backgroundColor: AppTheme.statusPresentText,
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('Erreur : $e')),
+                        );
+                      }
+                    }
+                  },
                 ),
               ],
             ),
