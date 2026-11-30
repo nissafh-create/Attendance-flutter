@@ -83,6 +83,8 @@ class _DirectorAuditScreenState extends State<DirectorAuditScreen> {
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                             ),
                             const SizedBox(width: 6),
+                            Icon(_getRoleIcon(log.actorRole), size: 14, color: AppTheme.textMuted),
+                            const SizedBox(width: 3),
                             Text(
                               '(${log.actorRole})',
                               style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
@@ -131,6 +133,23 @@ class _DirectorAuditScreenState extends State<DirectorAuditScreen> {
         if (val) setState(() => _filterAction = actionKey);
       },
     );
+  }
+
+  IconData _getRoleIcon(String role) {
+    switch (role.toLowerCase()) {
+      case 'director':
+      case 'directeur':
+        return Icons.admin_panel_settings_rounded;
+      case 'teacher':
+      case 'enseignant':
+        return Icons.co_present_rounded;
+      case 'student':
+      case 'eleve':
+      case 'élève':
+        return Icons.school_rounded;
+      default:
+        return Icons.person_rounded;
+    }
   }
 
   IconData _getActionIcon(String action) {

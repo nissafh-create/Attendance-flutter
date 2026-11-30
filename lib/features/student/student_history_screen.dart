@@ -115,10 +115,23 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
 
                                 return Card(
                                   margin: const EdgeInsets.only(bottom: 10),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(14),
+                                    side: const BorderSide(color: Color(0xFFEEF0F4)),
+                                  ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(16),
                                     child: Row(
                                       children: [
+                                        Container(
+                                          padding: const EdgeInsets.all(10),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.seedStudent.withOpacity(0.35),
+                                            borderRadius: BorderRadius.circular(10),
+                                          ),
+                                          child: const Icon(Icons.menu_book_rounded, color: AppTheme.textCharcoal, size: 20),
+                                        ),
+                                        const SizedBox(width: 14),
                                         Expanded(
                                           child: Column(
                                             crossAxisAlignment: CrossAxisAlignment.start,

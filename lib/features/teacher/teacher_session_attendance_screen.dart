@@ -195,12 +195,22 @@ class _TeacherSessionAttendanceScreenState extends State<TeacherSessionAttendanc
                                       Row(
                                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                         children: [
-                                          Text(
-                                            student.fullName,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 15,
-                                            ),
+                                          Row(
+                                            children: [
+                                              const CircleAvatar(
+                                                radius: 14,
+                                                backgroundColor: Color(0xFFF1F5F9),
+                                                child: Icon(Icons.school_rounded, size: 16, color: Color(0xFF475569)),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Text(
+                                                student.fullName,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 15,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                           if (existing?.studentDeclaration != null)
                                             Container(

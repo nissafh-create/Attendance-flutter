@@ -280,7 +280,7 @@ class DirectorDashboardScreen extends StatelessWidget {
                                 ? AppTheme.statusAbsentBg
                                 : const Color(0xFFEEF2F6),
                             child: Icon(
-                              s.exceedsWarning ? Icons.warning_amber_rounded : Icons.person,
+                              s.exceedsWarning ? Icons.warning_amber_rounded : Icons.school_rounded,
                               color: s.exceedsWarning
                                   ? AppTheme.statusAbsentText
                                   : AppTheme.textMuted,
