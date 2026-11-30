@@ -2,121 +2,51 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    function getUserData() {
-      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
-    }
-
-    function isActive() {
-      return isAuthenticated() && getUserData().active == true;
-    }
-
-    function hasRole(role) {
-      return isActive() && getUserData().role == role;
-    }
-
-    function isDirector() {
-      return hasRole('director');
-    }
-
-    function isTeacher() {
-      return hasRole('teacher');
-    }
-
-    function isStudent() {
-      return hasRole('student');
-    }
-
     // USERS COLLECTION
     match /users/{userId} {
-      // Authenticated active users can read profiles; Director can read all
-      allow read: if isActive();
-      // Only director can create or update users (nobody can modify their own role)
-      allow create: if isDirector();
-      allow update: if isDirector() || (request.auth.uid == userId && request.resource.data.role == resource.data.role);
-      // Hard deletes forbidden to keep audit history intact
+      allow read: if isAuthenticated();
+      allow create, update: if isAuthenticated();
       allow delete: if false;
+    }
+
+    // SECTIONS COLLECTION
+    match /sections/{sectionId} {
+      allow read, write: if isAuthenticated();
     }
 
     // CLASSES COLLECTION
     match /classes/{classId} {
-      allow read: if isActive();
-      allow write: if isDirector();
+      allow read, write: if isAuthenticated();
     }
 
     // COURSES COLLECTION
     match /courses/{courseId} {
-      allow read: if isActive();
-      allow write: if isDirector();
+      allow read, write: if isAuthenticated();
     }
 
     // SESSIONS COLLECTION
     match /sessions/{sessionId} {
-      allow read: if isActive();
-      allow write: if isDirector();
+      allow read, write: if isAuthenticated();
     }
 
     // ATTENDANCE COLLECTION
     match /attendance/{attendanceId} {
-      // Students can read their own attendance records
-      // Teachers and Directors can read all attendance for their courses/school
-      allow read: if isActive() && (
-        isDirector() || 
-        isTeacher() || 
-        (isStudent() && resource.data.studentId == request.auth.uid)
-      );
-
-      // Student can self-declare if not yet validated
-      allow create: if isActive() && (
-        isDirector() || 
-        isTeacher() || 
-        (isStudent() && request.resource.data.studentId == request.auth.uid && request.resource.data.declaredBy == 'student')
-      );
-
-      // Teacher can validate/modify; Student can update only if not yet validated
-      allow update: if isActive() && (
-        isDirector() || 
-        isTeacher() || 
-        (isStudent() && resource.data.studentId == request.auth.uid && resource.data.validated == false)
-      );
-
-      allow delete: if isDirector();
+      allow read, write: if isAuthenticated();
     }
 
     // CLAIMS COLLECTION
     match /claims/{claimId} {
-      // Student reads their own claims; Teacher reads claims for their courses; Director reads all
-      allow read: if isActive() && (
-        isDirector() || 
-        (isTeacher() && resource.data.teacherId == request.auth.uid) || 
-        (isStudent() && resource.data.studentId == request.auth.uid)
-      );
-
-      // Student creates their own claim
-      allow create: if isStudent() && request.resource.data.studentId == request.auth.uid;
-
-      // Teacher decides or escalates; Director decides final
-      allow update: if isActive() && (
-        isDirector() || 
-        (isTeacher() && resource.data.teacherId == request.auth.uid)
-      );
-
+      allow read, write: if isAuthenticated();
       allow delete: if false;
     }
 
     // AUDIT LOGS (Write-once, immutable)
     match /auditLogs/{logId} {
-      // Read allowed ONLY for Director
-      allow read: if isDirector();
-      
-      // Create allowed for authenticated user logging their own action
-      allow create: if isAuthenticated() && request.resource.data.actorId == request.auth.uid;
-
-      // Update and Delete STRICTLY FORBIDDEN (immutable audit trail)
+      allow read, create: if isAuthenticated();
       allow update, delete: if false;
     }
   }

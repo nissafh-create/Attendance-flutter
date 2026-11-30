@@ -15,10 +15,13 @@ class TeacherTimetableScreen extends StatefulWidget {
 }
 
 class _TeacherTimetableScreenState extends State<TeacherTimetableScreen> {
-  int _selectedDay = DateTime.now().weekday;
+  int _selectedDay = 0; // 0 = Tous, 1..6 = Lun..Sam
+  String? _selectedClass;
+  String _searchQuery = '';
   final TimetableService _timetableService = TimetableService();
 
   static const List<String> days = [
+    'Tous',
     'Lundi',
     'Mardi',
     'Mercredi',
@@ -26,6 +29,14 @@ class _TeacherTimetableScreenState extends State<TeacherTimetableScreen> {
     'Vendredi',
     'Samedi',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final todayWeekday = DateTime.now().weekday;
+    // Default to today if Mon..Sat (1..6), else Tous (0)
+    _selectedDay = todayWeekday <= 6 ? todayWeekday : 0;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,13 +48,64 @@ class _TeacherTimetableScreenState extends State<TeacherTimetableScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Search + Class filter
+          Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search, size: 20),
+                    hintText: 'Rechercher un cours, salle...',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  ),
+                  onChanged: (val) => setState(() => _searchQuery = val.toLowerCase().trim()),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                flex: 2,
+                child: StreamBuilder<List<SessionModel>>(
+                  stream: _timetableService.getSessionsForTeacher(user.uid),
+                  builder: (context, snapshot) {
+                    final allSessions = snapshot.data ?? [];
+                    final availableClasses = allSessions
+                        .map((s) => s.classId)
+                        .toSet()
+                        .toList()
+                      ..sort();
+
+                    return DropdownButtonFormField<String?>(
+                      value: _selectedClass,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Classe',
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      items: [
+                        const DropdownMenuItem(value: null, child: Text('Toutes')),
+                        ...availableClasses.map((c) => DropdownMenuItem(
+                              value: c,
+                              child: Text(c.toUpperCase()),
+                            )),
+                      ],
+                      onChanged: (val) => setState(() => _selectedClass = val),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
           // Day selector chips
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: List.generate(days.length, (index) {
-                final dayNumber = index + 1;
-                final isSelected = _selectedDay == dayNumber;
+                final isSelected = _selectedDay == index;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8.0),
                   child: ChoiceChip(
@@ -55,7 +117,7 @@ class _TeacherTimetableScreenState extends State<TeacherTimetableScreen> {
                       color: isSelected ? Colors.transparent : const Color(0xFFDCE0E8),
                     ),
                     onSelected: (val) {
-                      if (val) setState(() => _selectedDay = dayNumber);
+                      if (val) setState(() => _selectedDay = index);
                     },
                   ),
                 );
@@ -73,10 +135,31 @@ class _TeacherTimetableScreenState extends State<TeacherTimetableScreen> {
                 }
 
                 final sessions = snapshot.data ?? [];
-                final daySessions = sessions.where((s) => s.dayOfWeek == _selectedDay).toList()
-                  ..sort((a, b) => a.startTime.compareTo(b.startTime));
+                var filtered = sessions.where((s) {
+                  // Day filter (0 = all)
+                  if (_selectedDay > 0 && s.dayOfWeek != _selectedDay) return false;
+                  // Class filter
+                  if (_selectedClass != null && s.classId.toLowerCase() != _selectedClass!.toLowerCase()) {
+                    return false;
+                  }
+                  // Search query
+                  if (_searchQuery.isNotEmpty) {
+                    final q = _searchQuery;
+                    final matchCourse = s.courseId.toLowerCase().contains(q);
+                    final matchRoom = s.room.toLowerCase().contains(q);
+                    final matchClass = s.classId.toLowerCase().contains(q);
+                    if (!matchCourse && !matchRoom && !matchClass) return false;
+                  }
+                  return true;
+                }).toList();
 
-                if (daySessions.isEmpty) {
+                filtered.sort((a, b) {
+                  final dayComp = a.dayOfWeek.compareTo(b.dayOfWeek);
+                  if (dayComp != 0) return dayComp;
+                  return a.startTime.compareTo(b.startTime);
+                });
+
+                if (filtered.isEmpty) {
                   return Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -84,7 +167,9 @@ class _TeacherTimetableScreenState extends State<TeacherTimetableScreen> {
                         Icon(Icons.calendar_month_outlined, size: 48, color: Colors.grey.shade400),
                         const SizedBox(height: 12),
                         Text(
-                          'Aucun cours planifié le ${days[_selectedDay - 1]}.',
+                          _selectedDay > 0
+                              ? 'Aucun cours trouvé pour le ${days[_selectedDay]}.'
+                              : 'Aucun cours trouvé avec ces filtres.',
                           style: const TextStyle(color: AppTheme.textMuted),
                         ),
                       ],
@@ -93,28 +178,55 @@ class _TeacherTimetableScreenState extends State<TeacherTimetableScreen> {
                 }
 
                 return ListView.builder(
-                  itemCount: daySessions.length,
+                  itemCount: filtered.length,
                   itemBuilder: (context, index) {
-                    final session = daySessions[index];
+                    final session = filtered[index];
+                    final dayName = session.dayOfWeek >= 1 && session.dayOfWeek <= 6
+                        ? days[session.dayOfWeek]
+                        : 'Jour ${session.dayOfWeek}';
+
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: const BorderSide(color: Color(0xFFE5E7EB)),
+                      ),
                       child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                         leading: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: AppTheme.seedTeacher.withOpacity(0.3),
+                            color: AppTheme.seedTeacher.withOpacity(0.35),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.class_outlined, color: AppTheme.textCharcoal),
+                          child: const Icon(Icons.co_present_rounded, color: AppTheme.textCharcoal),
                         ),
-                        title: Text(
-                          session.courseId,
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                        title: Row(
+                          children: [
+                            Text(
+                              session.courseId,
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppTheme.seedTeacher.withOpacity(0.3),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                session.classId.toUpperCase(),
+                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
                         ),
-                        subtitle: Text(
-                          '${session.startTime} - ${session.endTime}  •  Classe ${session.classId}  •  Salle ${session.room}',
-                          style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 4.0),
+                          child: Text(
+                            '$dayName  •  ${session.startTime} - ${session.endTime}  •  Salle ${session.room}',
+                            style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                          ),
                         ),
                         trailing: ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(

@@ -19,6 +19,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
   final ClaimService _claimService = ClaimService();
 
   String _selectedStatus = 'all';
+  String? _selectedCourse;
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +31,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Filter Chips
+          // Filter Chips by Status
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -47,9 +48,9 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
 
-          // Attendance Records List
+          // Attendance Records List with Dynamic Course Filter
           Expanded(
             child: StreamBuilder<List<AttendanceModel>>(
               stream: _attService.getStudentAttendanceStream(user.uid),
@@ -58,8 +59,18 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
                   return const Center(child: CircularProgressIndicator());
                 }
 
-                var records = snapshot.data ?? [];
+                final allRecords = snapshot.data ?? [];
+                // Extract unique courses for filtering
+                final courses = allRecords.map((r) => r.courseId).toSet().toList()..sort();
 
+                var records = List<AttendanceModel>.from(allRecords);
+
+                // Filter by Course
+                if (_selectedCourse != null && _selectedCourse!.isNotEmpty) {
+                  records = records.where((r) => r.courseId == _selectedCourse).toList();
+                }
+
+                // Filter by Status
                 if (_selectedStatus != 'all') {
                   records = records
                       .where((r) => r.status.toLowerCase() == _selectedStatus)
@@ -68,71 +79,93 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
 
                 records.sort((a, b) => b.date.compareTo(a.date));
 
-                if (records.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      AppStrings.noDataFound,
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  );
-                }
-
-                return ListView.builder(
-                  itemCount: records.length,
-                  itemBuilder: (context, index) {
-                    final item = records[index];
-                    final isAbsent = item.status.toLowerCase() == 'absent';
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    item.courseId,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 15,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    'Date : ${item.date}',
-                                    style: const TextStyle(fontSize: 13, color: Colors.grey),
-                                  ),
-                                  if (item.studentDeclaration != null && !item.validated)
-                                    Text(
-                                      'Auto-déclaration : ${item.studentDeclaration}',
-                                      style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
-                                    ),
-                                ],
-                              ),
-                            ),
-                            StatusChip(
-                              status: item.status,
-                              isValidated: item.validated,
-                            ),
-                            if (isAbsent) ...[
-                              const SizedBox(width: 12),
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                                  textStyle: const TextStyle(fontSize: 12),
-                                ),
-                                onPressed: () => _openClaimDialog(context, item, user),
-                                child: const Text(AppStrings.claimAbsence),
-                              ),
-                            ],
+                return Column(
+                  children: [
+                    if (courses.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12.0),
+                        child: DropdownButtonFormField<String?>(
+                          value: _selectedCourse,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: AppStrings.filterByCourse,
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                          ),
+                          items: [
+                            const DropdownMenuItem(value: null, child: Text(AppStrings.allCourses)),
+                            ...courses.map((c) => DropdownMenuItem(value: c, child: Text(c))),
                           ],
+                          onChanged: (val) => setState(() => _selectedCourse = val),
                         ),
                       ),
-                    );
-                  },
+                    Expanded(
+                      child: records.isEmpty
+                          ? const Center(
+                              child: Text(
+                                AppStrings.noDataFound,
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            )
+                          : ListView.builder(
+                              itemCount: records.length,
+                              itemBuilder: (context, index) {
+                                final item = records[index];
+                                final isAbsent = item.status.toLowerCase() == 'absent';
+
+                                return Card(
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment: CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                item.courseId,
+                                                style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 15,
+                                                ),
+                                              ),
+                                              const SizedBox(height: 4),
+                                              Text(
+                                                'Date : ${item.date}',
+                                                style: const TextStyle(fontSize: 13, color: Colors.grey),
+                                              ),
+                                              if (item.studentDeclaration != null && !item.validated)
+                                                Text(
+                                                  'Auto-déclaration : ${item.studentDeclaration}',
+                                                  style: const TextStyle(fontSize: 11, fontStyle: FontStyle.italic),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                        StatusChip(
+                                          status: item.status,
+                                          isValidated: item.validated,
+                                        ),
+                                        if (isAbsent) ...[
+                                          const SizedBox(width: 12),
+                                          OutlinedButton(
+                                            style: OutlinedButton.styleFrom(
+                                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                                              textStyle: const TextStyle(fontSize: 12),
+                                            ),
+                                            onPressed: () => _openClaimDialog(context, item, user),
+                                            child: const Text(AppStrings.claimAbsence),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                    ),
+                  ],
                 );
               },
             ),

@@ -1,8 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../core/theme/app_theme.dart';
-import '../models/course_model.dart';
-import '../models/school_class_model.dart';
-import '../models/session_model.dart';
 import '../models/user_model.dart';
 
 class SeedService {

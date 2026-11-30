@@ -16,11 +16,13 @@ class StudentTimetableScreen extends StatefulWidget {
 }
 
 class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
-  int _selectedDay = DateTime.now().weekday; // 1 = Monday ... 7 = Sunday
+  int _selectedDay = 0; // 0 = Tous, 1..6 = Lun..Sam
+  String _searchQuery = '';
   final TimetableService _timetableService = TimetableService();
   final AttendanceService _attService = AttendanceService();
 
   static const List<String> days = [
+    'Tous',
     'Lundi',
     'Mardi',
     'Mercredi',
@@ -28,6 +30,13 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
     'Vendredi',
     'Samedi',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    final todayWeekday = DateTime.now().weekday;
+    _selectedDay = todayWeekday <= 6 ? todayWeekday : 0;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -39,13 +48,24 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Search Bar
+          TextField(
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search, size: 20),
+              hintText: 'Rechercher une matière, salle...',
+              isDense: true,
+              contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            ),
+            onChanged: (val) => setState(() => _searchQuery = val.toLowerCase().trim()),
+          ),
+          const SizedBox(height: 12),
+
           // Day selector chips
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: List.generate(days.length, (index) {
-                final dayNumber = index + 1;
-                final isSelected = _selectedDay == dayNumber;
+                final isSelected = _selectedDay == index;
                 return Padding(
                   padding: const EdgeInsets.only(right: 8.0),
                   child: ChoiceChip(
@@ -57,7 +77,7 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
                       color: isSelected ? Colors.transparent : const Color(0xFFDCE0E8),
                     ),
                     onSelected: (val) {
-                      if (val) setState(() => _selectedDay = dayNumber);
+                      if (val) setState(() => _selectedDay = index);
                     },
                   ),
                 );
@@ -76,10 +96,24 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
                 }
 
                 final allSessions = snapshot.data ?? [];
-                final daySessions = allSessions.where((s) => s.dayOfWeek == _selectedDay).toList()
-                  ..sort((a, b) => a.startTime.compareTo(b.startTime));
+                var filtered = allSessions.where((s) {
+                  if (_selectedDay > 0 && s.dayOfWeek != _selectedDay) return false;
+                  if (_searchQuery.isNotEmpty) {
+                    final q = _searchQuery;
+                    final matchCourse = s.courseId.toLowerCase().contains(q);
+                    final matchRoom = s.room.toLowerCase().contains(q);
+                    if (!matchCourse && !matchRoom) return false;
+                  }
+                  return true;
+                }).toList();
 
-                if (daySessions.isEmpty) {
+                filtered.sort((a, b) {
+                  final dayComp = a.dayOfWeek.compareTo(b.dayOfWeek);
+                  if (dayComp != 0) return dayComp;
+                  return a.startTime.compareTo(b.startTime);
+                });
+
+                if (filtered.isEmpty) {
                   return Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -87,7 +121,9 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
                         Icon(Icons.calendar_today_outlined, size: 48, color: Colors.grey.shade400),
                         const SizedBox(height: 12),
                         Text(
-                          'Aucun cours le ${days[_selectedDay - 1]}.',
+                          _selectedDay > 0
+                              ? 'Aucun cours le ${days[_selectedDay]}.'
+                              : 'Aucun cours trouvé.',
                           style: const TextStyle(color: AppTheme.textMuted),
                         ),
                       ],
@@ -98,31 +134,41 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
                 final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
 
                 return ListView.builder(
-                  itemCount: daySessions.length,
+                  itemCount: filtered.length,
                   itemBuilder: (context, index) {
-                    final session = daySessions[index];
+                    final session = filtered[index];
+                    final dayName = session.dayOfWeek >= 1 && session.dayOfWeek <= 6
+                        ? days[session.dayOfWeek]
+                        : 'Jour ${session.dayOfWeek}';
+
                     return Card(
                       margin: const EdgeInsets.only(bottom: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                        side: const BorderSide(color: Color(0xFFE5E7EB)),
+                      ),
                       child: ListTile(
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                         leading: Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: AppTheme.seedStudent.withOpacity(0.3),
+                            color: AppTheme.seedStudent.withOpacity(0.35),
                             borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(Icons.school, color: AppTheme.textCharcoal),
+                          child: const Icon(Icons.school_rounded, color: AppTheme.textCharcoal),
                         ),
                         title: Text(
                           session.courseId,
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                         ),
                         subtitle: Text(
-                          '${session.startTime} - ${session.endTime}  •  Salle ${session.room}',
+                          '$dayName  •  ${session.startTime} - ${session.endTime}  •  Salle ${session.room}',
                           style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
                         ),
                         trailing: ElevatedButton(
                           style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.seedStudent,
+                            foregroundColor: AppTheme.textCharcoal,
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                           ),
                           onPressed: () => _openSessionDetails(context, session, todayStr, user),
