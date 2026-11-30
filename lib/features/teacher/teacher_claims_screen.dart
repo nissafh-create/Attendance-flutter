@@ -327,20 +327,12 @@ class _TeacherClaimsScreenState extends State<TeacherClaimsScreen> {
             onPressed: () async {
               Navigator.pop(ctx);
               final claimService = ClaimService();
-              if (action == 'escalate') {
-                await claimService.escalateClaim(
-                  claim: claim,
-                  comment: commentCtrl.text.trim(),
-                  teacher: teacher,
-                );
-              } else {
-                await claimService.teacherDecideClaim(
-                  claim: claim,
-                  accepted: action == 'accept',
-                  comment: commentCtrl.text.trim(),
-                  teacher: teacher,
-                );
-              }
+              await claimService.teacherDecideClaim(
+                claim: claim,
+                decision: action,
+                comment: commentCtrl.text.trim(),
+                teacher: teacher,
+              );
             },
             child: const Text(AppStrings.confirm),
           ),

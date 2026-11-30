@@ -69,7 +69,10 @@ class DirectorDashboardScreen extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   'Supervision globale de l\'établissement  •  ${director.fullName}',
-                  style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppTheme.textMuted,
+                  ),
                 ),
               ],
             ),
@@ -86,7 +89,9 @@ class DirectorDashboardScreen extends StatelessWidget {
                 stream: attService.getAllAttendanceStream(),
                 builder: (context, snapAtt) {
                   final records = snapAtt.data ?? [];
-                  final totalAbsences = records.where((r) => r.status == 'absent').length;
+                  final totalAbsences = records
+                      .where((r) => r.status == 'absent')
+                      .length;
 
                   return Row(
                     children: [
@@ -148,7 +153,10 @@ class DirectorDashboardScreen extends StatelessWidget {
                         children: [
                           const Text(
                             AppStrings.absenceRatePerClass,
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                           const SizedBox(height: 20),
                           if (classes.isEmpty || classStats.isEmpty)
@@ -157,7 +165,10 @@ class DirectorDashboardScreen extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   'Aucune donnée de présence pour générer les graphiques.',
-                                  style: TextStyle(color: AppTheme.textMuted, fontSize: 13),
+                                  style: TextStyle(
+                                    color: AppTheme.textMuted,
+                                    fontSize: 13,
+                                  ),
                                 ),
                               ),
                             )
@@ -177,10 +188,14 @@ class DirectorDashboardScreen extends StatelessWidget {
                                           final i = val.toInt();
                                           if (i >= 0 && i < classes.length) {
                                             return Padding(
-                                              padding: const EdgeInsets.only(top: 8.0),
+                                              padding: const EdgeInsets.only(
+                                                top: 8.0,
+                                              ),
                                               child: Text(
                                                 classes[i].name,
-                                                style: const TextStyle(fontSize: 11),
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                ),
                                               ),
                                             );
                                           }
@@ -194,16 +209,28 @@ class DirectorDashboardScreen extends StatelessWidget {
                                         reservedSize: 38,
                                         getTitlesWidget: (v, m) => Text(
                                           '${v.toInt()}%',
-                                          style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
+                                          style: const TextStyle(
+                                            fontSize: 10,
+                                            color: AppTheme.textMuted,
+                                          ),
                                         ),
                                       ),
                                     ),
-                                    topTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                                    rightTitles: const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                                    topTitles: const AxisTitles(
+                                      sideTitles: SideTitles(showTitles: false),
+                                    ),
+                                    rightTitles: const AxisTitles(
+                                      sideTitles: SideTitles(showTitles: false),
+                                    ),
                                   ),
-                                  gridData: const FlGridData(show: true, drawVerticalLine: false),
+                                  gridData: const FlGridData(
+                                    show: true,
+                                    drawVerticalLine: false,
+                                  ),
                                   borderData: FlBorderData(show: false),
-                                  barGroups: List.generate(classes.length, (idx) {
+                                  barGroups: List.generate(classes.length, (
+                                    idx,
+                                  ) {
                                     final c = classes[idx];
                                     final stat = classStats[c.id];
                                     final rate = stat?.absenceRate ?? 0.0;
@@ -216,7 +243,9 @@ class DirectorDashboardScreen extends StatelessWidget {
                                               ? AppTheme.statusAbsentText
                                               : const Color(0xFF6366F1),
                                           width: 18,
-                                          borderRadius: BorderRadius.circular(6),
+                                          borderRadius: BorderRadius.circular(
+                                            6,
+                                          ),
                                         ),
                                       ],
                                     );
@@ -289,7 +318,10 @@ class DirectorDashboardScreen extends StatelessWidget {
                           ),
                           title: Text(
                             s.studentName,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
                           ),
                           subtitle: Text('Classe : ${s.classId}'),
                           trailing: Column(
@@ -362,7 +394,11 @@ class DirectorDashboardScreen extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               value,
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: color),
+              style: TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
             ),
             const SizedBox(height: 4),
             Text(

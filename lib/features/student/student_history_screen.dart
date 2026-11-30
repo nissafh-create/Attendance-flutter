@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_strings.dart';
+import '../../core/theme/app_theme.dart';
 import '../../core/widgets/status_chip.dart';
 import '../../models/attendance_model.dart';
 import '../../providers/auth_provider.dart';
@@ -129,7 +130,7 @@ class _StudentHistoryScreenState extends State<StudentHistoryScreen> {
                                             color: AppTheme.seedStudent.withOpacity(0.35),
                                             borderRadius: BorderRadius.circular(10),
                                           ),
-                                          child: const Icon(Icons.menu_book_rounded, color: AppTheme.textCharcoal, size: 20),
+                                          child: Icon(Icons.menu_book_rounded, color: AppTheme.textCharcoal, size: 20),
                                         ),
                                         const SizedBox(width: 14),
                                         Expanded(
