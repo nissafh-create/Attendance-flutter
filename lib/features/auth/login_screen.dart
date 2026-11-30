@@ -125,7 +125,36 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(fontSize: 13, color: AppTheme.textMuted),
                         textAlign: TextAlign.center,
                       ),
-                      const SizedBox(height: 32),
+                      const SizedBox(height: 24),
+
+                      // In-card error message banner
+                      if (authProv.errorMessage != null) ...[
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: AppTheme.statusAbsentBg,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppTheme.statusAbsentText.withOpacity(0.3)),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.error_outline, color: AppTheme.statusAbsentText, size: 20),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Text(
+                                  authProv.errorMessage!,
+                                  style: const TextStyle(
+                                    color: AppTheme.statusAbsentText,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
 
                       // Email input
                       TextFormField(
