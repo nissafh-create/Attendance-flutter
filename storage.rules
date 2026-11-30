@@ -1,0 +1,11 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /claims/{claimId}/{fileName} {
+      // Authenticated users can read proofs
+      allow read: if request.auth != null;
+      // Max 5MB file size for justifications/proofs
+      allow write: if request.auth != null && request.resource.size < 5 * 1024 * 1024;
+    }
+  }
+}
