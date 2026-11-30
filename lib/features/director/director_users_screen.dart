@@ -114,7 +114,13 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                       .toList();
                 }
 
-                users.sort((a, b) => a.fullName.compareTo(b.fullName));
+                users.sort((a, b) {
+                  final aIsDirector = a.role == UserRole.director;
+                  final bIsDirector = b.role == UserRole.director;
+                  if (aIsDirector && !bIsDirector) return -1;
+                  if (!aIsDirector && bIsDirector) return 1;
+                  return a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase());
+                });
 
                 if (users.isEmpty) {
                   return const Center(
@@ -129,15 +135,27 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                   itemCount: users.length,
                   itemBuilder: (context, index) {
                     final u = users[index];
+                    final isDirectorUser = u.role == UserRole.director;
+
                     return Card(
                       margin: const EdgeInsets.only(bottom: 10),
+                      color: isDirectorUser ? const Color(0xFFFAF8FE) : Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        side: BorderSide(
+                          color: isDirectorUser ? const Color(0xFFD6C8F2) : const Color(0xFFEEF0F4),
+                          width: isDirectorUser ? 1.5 : 1.0,
+                        ),
+                      ),
                       child: ListTile(
                         leading: CircleAvatar(
                           backgroundColor: AppTheme.getSeedForRole(u.role).withOpacity(0.5),
-                          child: Text(
-                            u.fullName.isNotEmpty ? u.fullName[0].toUpperCase() : '?',
-                            style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textCharcoal),
-                          ),
+                          child: isDirectorUser
+                              ? const Icon(Icons.admin_panel_settings_rounded, size: 20, color: Color(0xFF4C458A))
+                              : Text(
+                                  u.fullName.isNotEmpty ? u.fullName[0].toUpperCase() : '?',
+                                  style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textCharcoal),
+                                ),
                         ),
                         title: Row(
                           children: [
@@ -145,6 +163,24 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                               u.fullName,
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
                             ),
+                            if (isDirectorUser) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.seedDirector.withOpacity(0.5),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: const Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(Icons.push_pin_rounded, size: 12, color: Color(0xFF4C458A)),
+                                    SizedBox(width: 3),
+                                    Text('Épinglé', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF4C458A))),
+                                  ],
+                                ),
+                              ),
+                            ],
                             const SizedBox(width: 8),
                             _buildActiveBadge(u.active),
                           ],
@@ -176,20 +212,21 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                                 ],
                               ),
                             ),
-                            PopupMenuItem(
-                              value: 'toggle_active',
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    u.active ? Icons.block : Icons.check_circle_outline,
-                                    size: 18,
-                                    color: u.active ? AppTheme.statusAbsentText : AppTheme.statusPresentText,
-                                  ),
-                                  SizedBox(width: 8),
-                                  Text(u.active ? 'Désactiver' : 'Réactiver'),
-                                ],
+                            if (u.uid != director.uid)
+                              PopupMenuItem(
+                                value: 'toggle_active',
+                                child: Row(
+                                  children: [
+                                    Icon(
+                                      u.active ? Icons.block : Icons.check_circle_outline,
+                                      size: 18,
+                                      color: u.active ? AppTheme.statusAbsentText : AppTheme.statusPresentText,
+                                    ),
+                                    SizedBox(width: 8),
+                                    Text(u.active ? 'Désactiver' : 'Réactiver'),
+                                  ],
+                                ),
                               ),
-                            ),
                           ],
                         ),
                       ),
