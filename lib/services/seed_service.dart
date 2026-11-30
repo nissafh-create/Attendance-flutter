@@ -230,4 +230,54 @@ class SeedService {
       }, SetOptions(merge: true));
     }
   }
+
+  /// Seeds 20 official academic courses assigned to professors
+  Future<void> seedOfficialCourses(UserModel director) async {
+    final teachersSnap = await _firestore
+        .collection('users')
+        .where('role', isEqualTo: 'teacher')
+        .get();
+
+    final teachers = teachersSnap.docs.map((d) => UserModel.fromMap(d.data(), d.id)).toList();
+
+    String getTeacherId(String nameFragment, String defaultId) {
+      final found = teachers.where((t) => t.fullName.toLowerCase().contains(nameFragment.toLowerCase())).toList();
+      return found.isNotEmpty ? found.first.uid : (teachers.isNotEmpty ? teachers.first.uid : defaultId);
+    }
+
+    final coursesList = [
+      {'id': 'web_dev', 'name': 'Développement Web Moderne', 'teacher': 'salem', 'classes': ['ti11', 'ti12', 'ti13', 'dsi21']},
+      {'id': 'mobile_flutter', 'name': 'Développement Mobile Flutter', 'teacher': 'salem', 'classes': ['dsi21', 'dsi22', 'dsi31']},
+      {'id': 'sql_db', 'name': 'Conception de Bases de Données (SQL)', 'teacher': 'trabelsi', 'classes': ['ti11', 'ti12', 'ti14', 'dsi21']},
+      {'id': 'nosql_bigdata', 'name': 'Bases de Données Avancées & NoSQL', 'teacher': 'trabelsi', 'classes': ['dsi31', 'dsi32', 'dsi33']},
+      {'id': 'network_fund', 'name': 'Fondements des Réseaux Informatiques', 'teacher': 'gharbi', 'classes': ['ti11', 'ti13', 'ti15', 'rsi21']},
+      {'id': 'ip_routing', 'name': 'Réseaux Locaux & Routage IP', 'teacher': 'gharbi', 'classes': ['rsi21', 'rsi22', 'rsi31']},
+      {'id': 'embedded_intro', 'name': 'Introduction aux Systèmes Embarqués', 'teacher': 'khemir', 'classes': ['ti12', 'emb21']},
+      {'id': 'iot_micro', 'name': 'Microcontrôleurs & IoT', 'teacher': 'khemir', 'classes': ['emb21', 'emb31']},
+      {'id': 'algo_data', 'name': 'Algorithmique & Structures de Données', 'teacher': 'ayari', 'classes': ['ti11', 'ti12', 'ti13', 'ti14']},
+      {'id': 'software_eng', 'name': 'Génie Logiciel & Conception UML', 'teacher': 'ayari', 'classes': ['dsi21', 'dsi22', 'dsi23']},
+      {'id': 'cloud_virt', 'name': 'Virtualisation & Cloud Computing', 'teacher': 'mezni', 'classes': ['rsi31', 'rsi32', 'dsi32']},
+      {'id': 'devops_ci', 'name': 'DevOps & Intégration Continue', 'teacher': 'mezni', 'classes': ['dsi31', 'dsi33']},
+      {'id': 'ai_intro', 'name': 'Introduction à l\'Intelligence Artificielle', 'teacher': 'bouazizi', 'classes': ['dsi22', 'dsi31']},
+      {'id': 'ml_mining', 'name': 'Machine Learning & Data Mining', 'teacher': 'bouazizi', 'classes': ['dsi32', 'dsi33']},
+      {'id': 'computer_arch', 'name': 'Architecture des Ordinateurs', 'teacher': 'jaziri', 'classes': ['ti15', 'ti16', 'emb21']},
+      {'id': 'os_linux', 'name': 'Systèmes d\'Exploitation Linux', 'teacher': 'jaziri', 'classes': ['ti13', 'ti14', 'rsi21']},
+      {'id': 'data_transmission', 'name': 'Transmission des Données & Télécoms', 'teacher': 'mansouri', 'classes': ['rsi21', 'rsi22']},
+      {'id': 'wireless_5g', 'name': 'Protocoles Réseaux Sans Fil & 5G', 'teacher': 'mansouri', 'classes': ['rsi31', 'rsi32']},
+      {'id': 'network_sec', 'name': 'Sécurité des Réseaux & Pare-feu', 'teacher': 'cherif', 'classes': ['rsi22', 'rsi31']},
+      {'id': 'crypto_audit', 'name': 'Cryptographie & Audit de Sécurité', 'teacher': 'cherif', 'classes': ['rsi32', 'dsi33']},
+    ];
+
+    final batch = _firestore.batch();
+    for (final c in coursesList) {
+      final docRef = _firestore.collection('courses').doc(c['id'] as String);
+      final teacherUid = getTeacherId(c['teacher'] as String, director.uid);
+      batch.set(docRef, {
+        'name': c['name'],
+        'teacherId': teacherUid,
+        'classIds': c['classes'],
+      }, SetOptions(merge: true));
+    }
+    await batch.commit();
+  }
 }

@@ -8,6 +8,7 @@ import '../../models/session_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_service.dart';
+import '../../services/seed_service.dart';
 import '../../services/timetable_service.dart';
 
 class DirectorTimetableScreen extends StatefulWidget {
@@ -22,6 +23,7 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
   late TabController _tabController;
   final TimetableService _timetableService = TimetableService();
   final AuthService _authService = AuthService();
+  final SeedService _seedService = SeedService();
 
   // Filters for Sessions tab
   int _sessionDayFilter = 0; // 0 = Tous, 1..6 = Lun..Sam
@@ -33,6 +35,10 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
   String _classYearFilter = 'all';
   String _classSectionFilter = 'all';
   String _classSearch = '';
+
+  // Filters for Courses tab
+  String _courseSearch = '';
+  bool _isSeedingCourses = false;
 
   @override
   void initState() {
@@ -129,7 +135,7 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
               }),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 20),
 
           // Dropdown filters row: Class & Teacher
           Row(
@@ -322,9 +328,6 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
 
   // --- CLASSES TAB ---
   Widget _buildClassesTab(UserModel director) {
-    const years = ['all', '1st year', '2nd year', '3rd year'];
-    const yearLabels = ['Toutes les années', '1ère année (1st year)', '2ème année (2nd year)', '3ème année (3rd year)'];
-
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Column(
@@ -353,56 +356,76 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
           ),
           const SizedBox(height: 12),
 
-          // Year Filter Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: List.generate(years.length, (idx) {
-                final isSelected = _classYearFilter == years[idx];
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: ChoiceChip(
-                    label: Text(yearLabels[idx]),
-                    selected: isSelected,
-                    selectedColor: AppTheme.seedDirector.withOpacity(0.5),
-                    onSelected: (val) {
-                      if (val) setState(() => _classYearFilter = years[idx]);
-                    },
+          // Dropdown filters row: Year & Section
+          Row(
+            children: [
+              // Year Filter Dropdown
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  value: _classYearFilter,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Filtrer par année',
+                    isDense: true,
+                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   ),
-                );
-              }),
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Section Filter Chips
-          StreamBuilder<List<String>>(
-            stream: _timetableService.getSectionsStream(),
-            builder: (context, snapSections) {
-              final sections = ['all', ...(snapSections.data ?? TimetableService.defaultSections)];
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: sections.map((sec) {
-                    final isSelected = _classSectionFilter == sec;
-                    final label = sec == 'all' ? 'Toutes les filières' : sec;
-                    return Padding(
-                      padding: const EdgeInsets.only(right: 8.0),
-                      child: FilterChip(
-                        label: Text(label),
-                        selected: isSelected,
-                        selectedColor: const Color(0xFFE2DCF7),
-                        onSelected: (val) {
-                          setState(() => _classSectionFilter = val ? sec : 'all');
-                        },
-                      ),
-                    );
-                  }).toList(),
+                  items: const [
+                    DropdownMenuItem(value: 'all', child: Text('Toutes les années')),
+                    DropdownMenuItem(value: '1st year', child: Text('1ère année (1st year)')),
+                    DropdownMenuItem(value: '2nd year', child: Text('2ème année (2nd year)')),
+                    DropdownMenuItem(value: '3rd year', child: Text('3ème année (3rd year)')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) setState(() => _classYearFilter = val);
+                  },
                 ),
-              );
-            },
+              ),
+              const SizedBox(width: 12),
+
+              // Section Filter Dropdown
+              Expanded(
+                child: StreamBuilder<List<String>>(
+                  stream: _timetableService.getSectionsStream(),
+                  builder: (context, snapSections) {
+                    final sections = ['all', ...(snapSections.data ?? TimetableService.defaultSections)];
+                    final currentValue = sections.contains(_classSectionFilter) ? _classSectionFilter : 'all';
+
+                    return DropdownButtonFormField<String>(
+                      value: currentValue,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Filtrer par filière / section',
+                        isDense: true,
+                        contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      ),
+                      items: sections.map((sec) {
+                        return DropdownMenuItem(
+                          value: sec,
+                          child: Text(
+                            sec == 'all' ? 'Toutes les filières' : sec,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: (val) {
+                        if (val != null) {
+                          setState(() {
+                            _classSectionFilter = val;
+                            // If selecting Information Technology, auto-reset year to 'all' if user had 2nd/3rd year selected
+                            if (val.toLowerCase().contains('technology') &&
+                                (_classYearFilter == '2nd year' || _classYearFilter == '3rd year')) {
+                              _classYearFilter = 'all';
+                            }
+                          });
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 16),
 
           // Classes List
           Expanded(
@@ -417,12 +440,16 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
 
                 // Year filter
                 if (_classYearFilter != 'all') {
-                  classes = classes.where((c) => c.year.toLowerCase() == _classYearFilter.toLowerCase()).toList();
+                  classes = classes.where((c) => c.year.trim().toLowerCase() == _classYearFilter.trim().toLowerCase()).toList();
                 }
 
                 // Section filter
                 if (_classSectionFilter != 'all') {
-                  classes = classes.where((c) => c.section.toLowerCase() == _classSectionFilter.toLowerCase()).toList();
+                  classes = classes.where((c) {
+                    final cSec = c.section.trim().toLowerCase();
+                    final fSec = _classSectionFilter.trim().toLowerCase();
+                    return cSec == fSec || cSec.contains(fSec) || fSec.contains(cSec);
+                  }).toList();
                 }
 
                 // Search query
@@ -501,14 +528,56 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
     return Padding(
       padding: const EdgeInsets.all(16.0),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Top row: Search + Actions
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Matières et Cours',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              Expanded(
+                child: TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Rechercher une matière / cours...',
+                    isDense: true,
+                  ),
+                  onChanged: (val) => setState(() => _courseSearch = val.toLowerCase().trim()),
+                ),
               ),
+              const SizedBox(width: 10),
+              OutlinedButton.icon(
+                icon: _isSeedingCourses
+                    ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.auto_stories_rounded, size: 18),
+                label: const Text('Charger les 20 cours'),
+                onPressed: _isSeedingCourses
+                    ? null
+                    : () async {
+                        setState(() => _isSeedingCourses = true);
+                        try {
+                          await _seedService.seedOfficialCourses(director);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('20 cours officiels configurés avec succès !'),
+                                backgroundColor: AppTheme.statusPresentText,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('Erreur : ${e.toString()}'),
+                                backgroundColor: AppTheme.statusAbsentText,
+                              ),
+                            );
+                          }
+                        } finally {
+                          if (mounted) setState(() => _isSeedingCourses = false);
+                        }
+                      },
+              ),
+              const SizedBox(width: 8),
               ElevatedButton.icon(
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text('Ajouter un cours'),
@@ -517,28 +586,137 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
             ],
           ),
           const SizedBox(height: 16),
-          Expanded(
-            child: StreamBuilder<List<CourseModel>>(
-              stream: _timetableService.getCoursesStream(),
-              builder: (context, snapshot) {
-                final courses = snapshot.data ?? [];
-                if (courses.isEmpty) {
-                  return const Center(
-                    child: Text('Aucun cours configuré.', style: TextStyle(color: AppTheme.textMuted)),
-                  );
-                }
 
-                return ListView.builder(
-                  itemCount: courses.length,
-                  itemBuilder: (context, index) {
-                    final c = courses[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: ListTile(
-                        leading: const Icon(Icons.book_outlined, color: Color(0xFF4C458A)),
-                        title: Text(c.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                        subtitle: Text('Classes: ${c.classIds.join(", ")}'),
-                      ),
+          Expanded(
+            child: StreamBuilder<List<UserModel>>(
+              stream: _authService.getUsersStream(roleFilter: UserRole.teacher),
+              builder: (context, snapTeachers) {
+                final teachers = snapTeachers.data ?? [];
+                final teacherMap = {for (final t in teachers) t.uid: t.fullName};
+
+                return StreamBuilder<List<CourseModel>>(
+                  stream: _timetableService.getCoursesStream(),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+
+                    var courses = snapshot.data ?? [];
+                    if (_courseSearch.isNotEmpty) {
+                      courses = courses.where((c) {
+                        final tName = teacherMap[c.teacherId] ?? '';
+                        return c.name.toLowerCase().contains(_courseSearch) ||
+                            tName.toLowerCase().contains(_courseSearch) ||
+                            c.classIds.any((cls) => cls.toLowerCase().contains(_courseSearch));
+                      }).toList();
+                    }
+
+                    courses.sort((a, b) => a.name.compareTo(b.name));
+
+                    if (courses.isEmpty) {
+                      return Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.menu_book_outlined, size: 48, color: Colors.grey.shade400),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'Aucun cours configuré. Cliquez sur "Charger les 20 cours" pour initialiser le cursus.',
+                              style: TextStyle(color: AppTheme.textMuted),
+                            ),
+                          ],
+                        ),
+                      );
+                    }
+
+                    return ListView.builder(
+                      itemCount: courses.length,
+                      itemBuilder: (context, index) {
+                        final c = courses[index];
+                        final teacherName = teacherMap[c.teacherId] ?? 'Enseignant non assigné';
+
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: const BorderSide(color: Color(0xFFEEF0F4)),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.all(10),
+                                      decoration: BoxDecoration(
+                                        color: AppTheme.seedDirector.withOpacity(0.35),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Icon(
+                                        Icons.menu_book_rounded,
+                                        size: 20,
+                                        color: AppTheme.textCharcoal,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            c.name,
+                                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Row(
+                                            children: [
+                                              const Icon(Icons.co_present_rounded, size: 14, color: AppTheme.textMuted),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                teacherName,
+                                                style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+                                const Text(
+                                  'Classes assignées :',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF64748B)),
+                                ),
+                                const SizedBox(height: 6),
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: c.classIds.map((cls) {
+                                    return Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFF1F5F9),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        cls.toUpperCase(),
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                          color: Color(0xFF334155),
+                                        ),
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     );
                   },
                 );
