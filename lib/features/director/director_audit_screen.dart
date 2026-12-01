@@ -78,9 +78,12 @@ class _DirectorAuditScreenState extends State<DirectorAuditScreen> {
                         ),
                         title: Row(
                           children: [
-                            Text(
-                              log.actorName,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                            Flexible(
+                              child: Text(
+                                log.actorName,
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             const SizedBox(width: 6),
                             Icon(_getRoleIcon(log.actorRole), size: 14, color: AppTheme.textMuted),

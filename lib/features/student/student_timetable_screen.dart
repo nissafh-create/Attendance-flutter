@@ -160,6 +160,7 @@ class _StudentTimetableScreenState extends State<StudentTimetableScreen> {
                         title: Text(
                           session.courseId,
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                          overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(
                           '$dayName  •  ${session.startTime} - ${session.endTime}  •  Salle ${session.room}',

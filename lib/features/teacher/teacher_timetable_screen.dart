@@ -203,9 +203,12 @@ class _TeacherTimetableScreenState extends State<TeacherTimetableScreen> {
                         ),
                         title: Row(
                           children: [
-                            Text(
-                              session.courseId,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                            Expanded(
+                              child: Text(
+                                session.courseId,
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             const SizedBox(width: 8),
                             Container(

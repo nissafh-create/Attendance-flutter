@@ -146,9 +146,12 @@ class _DirectorUsersScreenState extends State<DirectorUsersScreen> {
                         ),
                         title: Row(
                           children: [
-                            Text(
-                              u.fullName,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                            Flexible(
+                              child: Text(
+                                u.fullName,
+                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
                             if (isDirectorUser) ...[
                               const SizedBox(width: 6),
