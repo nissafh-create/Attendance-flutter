@@ -14,7 +14,10 @@ class AttendanceApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
-        ChangeNotifierProvider(create: (_) => AiProvider()),
+        ChangeNotifierProxyProvider<AuthProvider, AiProvider>(
+          create: (_) => AiProvider(),
+          update: (_, auth, ai) => (ai ?? AiProvider())..syncUser(auth.currentUser?.uid),
+        ),
       ],
       child: Consumer<AuthProvider>(
         builder: (context, authProvider, _) {

@@ -23,10 +23,21 @@ class AiProvider extends ChangeNotifier {
   final List<ChatMessage> _messages = [];
   bool _isLoading = false;
   String? _errorMessage;
+  String? _lastUserId;
 
   List<ChatMessage> get messages => List.unmodifiable(_messages);
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
+
+  /// Clears chat history automatically on logout or user switch.
+  void syncUser(String? uid) {
+    if (_lastUserId != uid) {
+      _lastUserId = uid;
+      _messages.clear();
+      _errorMessage = null;
+      _isLoading = false;
+    }
+  }
 
   List<String> getSuggestedQuestions(UserRole role) {
     switch (role) {
