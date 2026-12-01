@@ -146,6 +146,25 @@ class TimetableService {
     await batch.commit();
   }
 
+  Future<void> updateSession(
+      SessionModel oldSession, SessionModel updatedSession, UserModel director) async {
+    final doc = _firestore.collection('sessions').doc(updatedSession.id);
+    final batch = _firestore.batch();
+    batch.update(doc, updatedSession.toMap());
+    _auditService.addLogToBatch(
+      batch: batch,
+      actorId: director.uid,
+      actorName: director.fullName,
+      actorRole: director.role.keyName,
+      action: 'session_updated',
+      targetType: 'session',
+      targetId: updatedSession.id,
+      oldValue: oldSession.toMap(),
+      newValue: updatedSession.toMap(),
+    );
+    await batch.commit();
+  }
+
   Future<void> deleteSession(String sessionId, UserModel director) async {
     final doc = _firestore.collection('sessions').doc(sessionId);
     final batch = _firestore.batch();

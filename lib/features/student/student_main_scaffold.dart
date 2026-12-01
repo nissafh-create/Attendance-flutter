@@ -17,7 +17,8 @@ class StudentMainScaffold extends StatefulWidget {
 }
 
 class _StudentMainScaffoldState extends State<StudentMainScaffold> {
-  int _currentIndex = 0;
+  // Section 16: Timetable is the default landing screen after login for students
+  int _currentIndex = 1;
 
   @override
   Widget build(BuildContext context) {

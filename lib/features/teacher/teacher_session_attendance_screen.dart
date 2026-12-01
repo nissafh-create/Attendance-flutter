@@ -12,8 +12,13 @@ import '../../services/auth_service.dart';
 
 class TeacherSessionAttendanceScreen extends StatefulWidget {
   final SessionModel session;
+  final String? initialDate;
 
-  const TeacherSessionAttendanceScreen({super.key, required this.session});
+  const TeacherSessionAttendanceScreen({
+    super.key,
+    required this.session,
+    this.initialDate,
+  });
 
   @override
   State<TeacherSessionAttendanceScreen> createState() => _TeacherSessionAttendanceScreenState();
@@ -30,7 +35,7 @@ class _TeacherSessionAttendanceScreenState extends State<TeacherSessionAttendanc
   @override
   void initState() {
     super.initState();
-    _selectedDate = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    _selectedDate = widget.initialDate ?? DateFormat('yyyy-MM-dd').format(DateTime.now());
   }
 
   void _markAllPresent(List<UserModel> students) {

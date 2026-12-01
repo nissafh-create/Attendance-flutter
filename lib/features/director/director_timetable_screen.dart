@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_strings.dart';
 import '../../core/theme/app_theme.dart';
+import '../../core/widgets/interactive_timetable.dart';
+import '../../models/attendance_model.dart';
+import '../../models/audit_log_model.dart';
 import '../../models/course_model.dart';
 import '../../models/school_class_model.dart';
 import '../../models/session_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/audit_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/timetable_service.dart';
 
@@ -23,11 +28,12 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
   late TabController _tabController;
   final TimetableService _timetableService = TimetableService();
   final AuthService _authService = AuthService();
+  final AuditService _auditService = AuditService();
 
   // Filters for Sessions tab
-  int _sessionDayFilter = 0; // 0 = Tous, 1..6 = Lun..Sam
   String? _sessionClassFilter;
   String? _sessionTeacherFilter;
+  String? _sessionRoomFilter;
   String _sessionSearch = '';
 
   // Filters for Classes tab
@@ -81,315 +87,439 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
     );
   }
 
-  // --- SESSIONS TAB ---
+  // --- SESSIONS TAB (Interactive Timetable) ---
   Widget _buildSessionsTab(UserModel director) {
-    const days = ['Tous', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
-
     return Padding(
       padding: const EdgeInsets.all(16.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Top row: Search + Add button
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Rechercher par cours, classe, salle...',
-                    isDense: true,
-                  ),
-                  onChanged: (val) =>
-                      setState(() => _sessionSearch = val.toLowerCase()),
-                ),
-              ),
-              const SizedBox(width: 12),
-              ElevatedButton.icon(
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text(AppStrings.addSession),
-                onPressed: () => _openAddSessionDialog(director),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+      child: StreamBuilder<List<UserModel>>(
+        stream: _authService.getUsersStream(),
+        builder: (context, usersSnap) {
+          final allUsers = usersSnap.data ?? [];
+          final teachers =
+              allUsers.where((u) => u.role == UserRole.teacher).toList();
+          final students =
+              allUsers.where((u) => u.role == UserRole.student).toList();
 
-          // Day Filter Chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: List.generate(days.length, (idx) {
-                final isSelected = _sessionDayFilter == idx;
-                return Padding(
-                  padding: const EdgeInsets.only(right: 8.0),
-                  child: ChoiceChip(
-                    label: Text(days[idx]),
-                    selected: isSelected,
-                    selectedColor: AppTheme.seedDirector.withOpacity(0.5),
-                    onSelected: (val) {
-                      if (val) setState(() => _sessionDayFilter = idx);
-                    },
-                  ),
-                );
-              }),
-            ),
-          ),
-          const SizedBox(height: 20),
+          final teacherNames = {
+            for (final t in teachers) t.uid: t.fullName,
+          };
+          final classCounts = <String, int>{};
+          for (final st in students) {
+            if (st.classId != null) {
+              classCounts.update(st.classId!, (v) => v + 1, ifAbsent: () => 1);
+            }
+          }
 
-          // Dropdown filters row: Class & Teacher
-          Row(
-            children: [
-              // Class Filter
-              Expanded(
-                child: StreamBuilder<List<SchoolClassModel>>(
-                  stream: _timetableService.getClassesStream(),
-                  builder: (context, snapClasses) {
-                    final classes = snapClasses.data ?? [];
-                    return DropdownButtonFormField<String?>(
-                      value: _sessionClassFilter,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Filtrer par classe',
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                      ),
-                      items: [
-                        const DropdownMenuItem(
-                          value: null,
-                          child: Text('Toutes les classes'),
-                        ),
-                        ...classes.map(
-                          (c) => DropdownMenuItem(
-                            value: c.name,
-                            child: Text(c.name.toUpperCase()),
-                          ),
-                        ),
-                      ],
-                      onChanged: (val) =>
-                          setState(() => _sessionClassFilter = val),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(width: 12),
+          return StreamBuilder<List<SessionModel>>(
+            stream: _timetableService.getAllSessionsStream(),
+            builder: (context, sessionSnap) {
+              final allSessions = sessionSnap.data ?? [];
+              final availableRooms = allSessions
+                  .map((s) => s.room)
+                  .where((r) => r.trim().isNotEmpty)
+                  .toSet()
+                  .toList()
+                ..sort();
 
-              // Teacher Filter
-              Expanded(
-                child: StreamBuilder<List<UserModel>>(
-                  stream: _authService.getUsersStream(
-                    roleFilter: UserRole.teacher,
-                  ),
-                  builder: (context, snapTeachers) {
-                    final teachers = snapTeachers.data ?? [];
-                    return DropdownButtonFormField<String?>(
-                      value: _sessionTeacherFilter,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Filtrer par enseignant',
-                        isDense: true,
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                      ),
-                      items: [
-                        const DropdownMenuItem(
-                          value: null,
-                          child: Text('Tous les enseignants'),
-                        ),
-                        ...teachers.map(
-                          (t) => DropdownMenuItem(
-                            value: t.uid,
-                            child: Text(
-                              t.fullName,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
-                      ],
-                      onChanged: (val) =>
-                          setState(() => _sessionTeacherFilter = val),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-
-          // Sessions Stream & Filtered List
-          Expanded(
-            child: StreamBuilder<List<SessionModel>>(
-              stream: _timetableService.getAllSessionsStream(),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                var sessions = snapshot.data ?? [];
-
-                // Filter by Day
-                if (_sessionDayFilter > 0) {
-                  sessions = sessions
-                      .where((s) => s.dayOfWeek == _sessionDayFilter)
-                      .toList();
-                }
-
-                // Filter by Class
+              var filtered = allSessions.where((s) {
                 if (_sessionClassFilter != null &&
-                    _sessionClassFilter!.isNotEmpty) {
-                  sessions = sessions
-                      .where(
-                        (s) =>
-                            s.classId.toLowerCase() ==
-                            _sessionClassFilter!.toLowerCase(),
-                      )
-                      .toList();
+                    _sessionClassFilter!.isNotEmpty &&
+                    s.classId.toLowerCase() !=
+                        _sessionClassFilter!.toLowerCase()) {
+                  return false;
                 }
-
-                // Filter by Teacher
                 if (_sessionTeacherFilter != null &&
-                    _sessionTeacherFilter!.isNotEmpty) {
-                  sessions = sessions
-                      .where((s) => s.teacherId == _sessionTeacherFilter)
-                      .toList();
+                    _sessionTeacherFilter!.isNotEmpty &&
+                    s.teacherId != _sessionTeacherFilter) {
+                  return false;
                 }
-
-                // Filter by search
+                if (_sessionRoomFilter != null &&
+                    _sessionRoomFilter!.isNotEmpty &&
+                    s.room.toLowerCase() != _sessionRoomFilter!.toLowerCase()) {
+                  return false;
+                }
                 if (_sessionSearch.isNotEmpty) {
-                  sessions = sessions.where((s) {
-                    return s.courseId.toLowerCase().contains(_sessionSearch) ||
-                        s.classId.toLowerCase().contains(_sessionSearch) ||
-                        s.room.toLowerCase().contains(_sessionSearch);
-                  }).toList();
+                  final tName =
+                      (teacherNames[s.teacherId] ?? '').toLowerCase();
+                  return s.courseId.toLowerCase().contains(_sessionSearch) ||
+                      s.classId.toLowerCase().contains(_sessionSearch) ||
+                      s.room.toLowerCase().contains(_sessionSearch) ||
+                      tName.contains(_sessionSearch);
                 }
+                return true;
+              }).toList();
 
-                // Sort by day then by start time
-                sessions.sort((a, b) {
-                  final dayComp = a.dayOfWeek.compareTo(b.dayOfWeek);
-                  if (dayComp != 0) return dayComp;
-                  return a.startTime.compareTo(b.startTime);
-                });
-
-                if (sessions.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      'Aucune séance ne correspond aux filtres.',
-                      style: TextStyle(color: AppTheme.textMuted),
+              return InteractiveTimetable(
+                currentUser: director,
+                sessions: filtered,
+                isLoading:
+                    sessionSnap.connectionState == ConnectionState.waiting,
+                errorMessage: sessionSnap.hasError
+                    ? 'Erreur de chargement des séances.'
+                    : null,
+                teacherNames: teacherNames,
+                classStudentCounts: classCounts,
+                filterBar: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            decoration: const InputDecoration(
+                              prefixIcon: Icon(Icons.search),
+                              hintText: 'Rechercher par cours, classe, salle...',
+                              isDense: true,
+                            ),
+                            onChanged: (val) => setState(
+                                () => _sessionSearch = val.toLowerCase()),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        ElevatedButton.icon(
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text(AppStrings.addSession),
+                          onPressed: () => _openAddSessionDialog(director),
+                        ),
+                      ],
                     ),
-                  );
-                }
-
-                const dayLabels = [
-                  '',
-                  'Lundi',
-                  'Mardi',
-                  'Mercredi',
-                  'Jeudi',
-                  'Vendredi',
-                  'Samedi',
-                  'Dimanche',
-                ];
-
-                return ListView.builder(
-                  itemCount: sessions.length,
-                  itemBuilder: (context, index) {
-                    final s = sessions[index];
-                    final dayText = s.dayOfWeek >= 1 && s.dayOfWeek <= 7
-                        ? dayLabels[s.dayOfWeek]
-                        : '';
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      child: ListTile(
-                        leading: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppTheme.seedDirector.withOpacity(0.35),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                dayText.substring(0, 3),
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 13,
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        // Class Filter
+                        Expanded(
+                          child: StreamBuilder<List<SchoolClassModel>>(
+                            stream: _timetableService.getClassesStream(),
+                            builder: (context, snapClasses) {
+                              final classes = snapClasses.data ?? [];
+                              return DropdownButtonFormField<String?>(
+                                value: classes.any((c) => c.name == _sessionClassFilter)
+                                    ? _sessionClassFilter
+                                    : null,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Classe',
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 10,
+                                  ),
                                 ),
+                                items: [
+                                  const DropdownMenuItem(
+                                    value: null,
+                                    child: Text('Toutes classes'),
+                                  ),
+                                  ...classes.map(
+                                    (c) => DropdownMenuItem(
+                                      value: c.name,
+                                      child: Text(c.name.toUpperCase()),
+                                    ),
+                                  ),
+                                ],
+                                onChanged: (val) =>
+                                    setState(() => _sessionClassFilter = val),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+
+                        // Teacher Filter
+                        Expanded(
+                          child: DropdownButtonFormField<String?>(
+                            value: teachers.any((t) => t.uid == _sessionTeacherFilter)
+                                ? _sessionTeacherFilter
+                                : null,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Enseignant',
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
                               ),
-                              Text(
-                                s.startTime,
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  color: AppTheme.textMuted,
+                            ),
+                            items: [
+                              const DropdownMenuItem(
+                                value: null,
+                                child: Text('Tous profs'),
+                              ),
+                              ...teachers.map(
+                                (t) => DropdownMenuItem(
+                                  value: t.uid,
+                                  child: Text(
+                                    t.fullName,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ),
                             ],
+                            onChanged: (val) =>
+                                setState(() => _sessionTeacherFilter = val),
                           ),
                         ),
-                        title: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                s.courseId,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 15,
-                                ),
-                                overflow: TextOverflow.ellipsis,
+                        const SizedBox(width: 8),
+
+                        // Room Filter
+                        Expanded(
+                          child: DropdownButtonFormField<String?>(
+                            value: availableRooms.contains(_sessionRoomFilter)
+                                ? _sessionRoomFilter
+                                : null,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Salle',
+                              isDense: true,
+                              contentPadding: EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 10,
                               ),
                             ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 2,
+                            items: [
+                              const DropdownMenuItem(
+                                value: null,
+                                child: Text('Toutes salles'),
                               ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFE0E7FF),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                s.classId.toUpperCase(),
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF3730A3),
+                              ...availableRooms.map(
+                                (r) => DropdownMenuItem(
+                                  value: r,
+                                  child: Text(
+                                    r,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ],
-                        ),
-                        subtitle: Text(
-                          '${s.startTime} - ${s.endTime}  •  Salle ${s.room}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: AppTheme.textMuted,
+                            ],
+                            onChanged: (val) =>
+                                setState(() => _sessionRoomFilter = val),
                           ),
                         ),
-                        trailing: IconButton(
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            color: AppTheme.statusAbsentText,
-                          ),
-                          onPressed: () =>
-                              _timetableService.deleteSession(s.id, director),
-                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                onEmptySlotTap: (dayOfWeek, startTime, endTime, date) {
+                  _openAddSessionDialog(
+                    director,
+                    initialDay: dayOfWeek,
+                    initialStart: startTime,
+                    initialEnd: endTime,
+                  );
+                },
+                onSessionTap: (session, sessionDate, dateStr, timing, sessAtt) {
+                  _openDirectorSessionDetails(
+                    director: director,
+                    session: session,
+                    dateStr: dateStr,
+                    teacherName:
+                        teacherNames[session.teacherId] ?? 'Enseignant',
+                    sessAtt: sessAtt,
+                    totalClassStudents: classCounts[session.classId] ?? 0,
+                  );
+                },
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  void _openDirectorSessionDetails({
+    required UserModel director,
+    required SessionModel session,
+    required String dateStr,
+    required String teacherName,
+    required List<AttendanceModel> sessAtt,
+    required int totalClassStudents,
+  }) {
+    final presentCount = sessAtt.where((a) => a.status == 'present').length;
+    final absentCount = sessAtt.where((a) => a.status == 'absent').length;
+    final lateCount = sessAtt.where((a) => a.status == 'late').length;
+    final excusedCount = sessAtt.where((a) => a.status == 'excused').length;
+
+    showAdaptiveSessionPanel(
+      context: context,
+      builder: (ctx) => Padding(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          16,
+          24,
+          MediaQuery.of(ctx).viewInsets.bottom + 24,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade300,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.seedDirector.withOpacity(0.35),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.event_note_rounded,
+                      size: 22, color: AppTheme.textCharcoal),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        session.courseId,
+                        style: const TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold),
                       ),
-                    );
-                  },
+                      Text(
+                        'Classe ${session.classId.toUpperCase()}  •  $teacherName',
+                        style: const TextStyle(
+                            fontSize: 13, color: AppTheme.textMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Date : $dateStr  •  ${session.startTime} – ${session.endTime}  •  Salle ${session.room}',
+              style: const TextStyle(fontSize: 13, color: AppTheme.textMuted),
+            ),
+            const SizedBox(height: 14),
+            const Divider(),
+            const SizedBox(height: 10),
+
+            Text(
+              'Résumé de présence ($dateStr) — ${sessAtt.length}/$totalClassStudents enregistrés',
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                _statChip('Présents: $presentCount', AppTheme.statusPresentBg,
+                    AppTheme.statusPresentText),
+                _statChip('Absents: $absentCount', AppTheme.statusAbsentBg,
+                    AppTheme.statusAbsentText),
+                _statChip('Retards: $lateCount', AppTheme.statusLateBg,
+                    AppTheme.statusLateText),
+                _statChip('Excusés: $excusedCount', AppTheme.statusExcusedBg,
+                    AppTheme.statusExcusedText),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            const Text(
+              'Historique d\'audit de la séance :',
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            ),
+            const SizedBox(height: 6),
+            StreamBuilder<List<AuditLogModel>>(
+              stream: _auditService.getAuditLogsStream(limit: 80),
+              builder: (context, logSnap) {
+                final logs = (logSnap.data ?? [])
+                    .where((l) =>
+                        l.targetId == session.id ||
+                        l.targetId == '${session.id}_$dateStr')
+                    .take(4)
+                    .toList();
+                if (logs.isEmpty) {
+                  return const Text(
+                    'Aucune entrée d\'audit récente pour cette séance.',
+                    style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                  );
+                }
+                return Column(
+                  children: logs
+                      .map((l) => Padding(
+                            padding: const EdgeInsets.only(bottom: 4),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.history_rounded,
+                                    size: 14, color: AppTheme.textMuted),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    '${DateFormat('dd/MM HH:mm').format(l.timestamp)} • ${l.actorName} (${l.action})',
+                                    style: const TextStyle(
+                                        fontSize: 11.5,
+                                        color: AppTheme.textMuted),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ))
+                      .toList(),
                 );
               },
             ),
-          ),
-        ],
+            const SizedBox(height: 18),
+
+            // Edit / Delete actions
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    label: const Text('Modifier / Déplacer'),
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _openAddSessionDialog(director, existingSession: session);
+                    },
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    icon: const Icon(Icons.delete_outline, size: 17),
+                    label: const Text('Supprimer'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.statusAbsentBg,
+                      foregroundColor: AppTheme.statusAbsentText,
+                    ),
+                    onPressed: () async {
+                      Navigator.pop(ctx);
+                      await _timetableService.deleteSession(
+                          session.id, director);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Séance supprimée.')),
+                        );
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _statChip(String label, Color bg, Color fg) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: fg),
       ),
     );
   }
@@ -950,6 +1080,7 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
   void _openAddCourseDialog(UserModel director) {
     final nameCtrl = TextEditingController();
     String? teacherId;
+    final selectedClasses = <String>{};
 
     showDialog(
       context: context,
@@ -957,40 +1088,150 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
         builder: (context, setDialogState) {
           return AlertDialog(
             title: const Text('Nouveau Cours'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Nom du cours (ex: Mathématiques)',
-                  ),
-                ),
-                const SizedBox(height: 14),
-                StreamBuilder<List<UserModel>>(
-                  stream: _authService.getUsersStream(
-                    roleFilter: UserRole.teacher,
-                  ),
-                  builder: (context, snap) {
-                    final teachers = snap.data ?? [];
-                    return DropdownButtonFormField<String>(
-                      value: teacherId,
+            content: SizedBox(
+              width: double.maxFinite,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: nameCtrl,
                       decoration: const InputDecoration(
-                        labelText: 'Enseignant responsable',
+                        labelText: 'Nom du cours (ex: Mathématiques)',
                       ),
-                      items: teachers
-                          .map(
-                            (t) => DropdownMenuItem(
-                              value: t.uid,
-                              child: Text(t.fullName),
+                    ),
+                    const SizedBox(height: 14),
+                    StreamBuilder<List<UserModel>>(
+                      stream: _authService.getUsersStream(
+                        roleFilter: UserRole.teacher,
+                      ),
+                      builder: (context, snap) {
+                        final teachers = snap.data ?? [];
+                        return DropdownButtonFormField<String>(
+                          value: teacherId,
+                          decoration: const InputDecoration(
+                            labelText: 'Enseignant responsable',
+                          ),
+                          items: teachers
+                              .map(
+                                (t) => DropdownMenuItem(
+                                  value: t.uid,
+                                  child: Text(t.fullName),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (val) => setDialogState(() => teacherId = val),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Classes concernées (${selectedClasses.length}) :',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                        StreamBuilder<List<SchoolClassModel>>(
+                          stream: _timetableService.getClassesStream(),
+                          builder: (context, snap) {
+                            final classes = snap.data ?? [];
+                            final allSelected = classes.isNotEmpty &&
+                                selectedClasses.length == classes.length;
+                            return TextButton(
+                              style: TextButton.styleFrom(
+                                padding: EdgeInsets.zero,
+                                minimumSize: const Size(50, 30),
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed: () {
+                                setDialogState(() {
+                                  if (allSelected) {
+                                    selectedClasses.clear();
+                                  } else {
+                                    selectedClasses.addAll(classes.map((c) => c.name));
+                                  }
+                                });
+                              },
+                              child: Text(
+                                allSelected ? 'Désélectionner tout' : 'Tout sélectionner',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    StreamBuilder<List<SchoolClassModel>>(
+                      stream: _timetableService.getClassesStream(),
+                      builder: (context, snap) {
+                        if (snap.connectionState == ConnectionState.waiting) {
+                          return const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(8.0),
+                              child: CircularProgressIndicator(strokeWidth: 2),
                             ),
-                          )
-                          .toList(),
-                      onChanged: (val) => setDialogState(() => teacherId = val),
-                    );
-                  },
+                          );
+                        }
+                        final classes = snap.data ?? [];
+                        if (classes.isEmpty) {
+                          return const Text(
+                            'Aucune classe trouvée.',
+                            style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                          );
+                        }
+                        classes.sort((a, b) => a.name.compareTo(b.name));
+
+                        return Container(
+                          constraints: const BoxConstraints(maxHeight: 180),
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            border: Border.all(color: Colors.grey.shade300),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: SingleChildScrollView(
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: classes.map((c) {
+                                final isSelected = selectedClasses.contains(c.name);
+                                return FilterChip(
+                                  label: Text(
+                                    c.name.toUpperCase(),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                                      color: isSelected ? const Color(0xFF1E1B4B) : Colors.black87,
+                                    ),
+                                  ),
+                                  selected: isSelected,
+                                  selectedColor: const Color(0xFFC7D2FE),
+                                  backgroundColor: const Color(0xFFF1F5F9),
+                                  checkmarkColor: const Color(0xFF1E1B4B),
+                                  onSelected: (val) {
+                                    setDialogState(() {
+                                      if (val) {
+                                        selectedClasses.add(c.name);
+                                      } else {
+                                        selectedClasses.remove(c.name);
+                                      }
+                                    });
+                                  },
+                                );
+                              }).toList(),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
             actions: [
               TextButton(
@@ -1004,7 +1245,7 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
                   await _timetableService.createCourse(
                     nameCtrl.text.trim(),
                     teacherId ?? director.uid,
-                    [],
+                    selectedClasses.toList(),
                     director,
                   );
                 },
@@ -1017,21 +1258,34 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
     );
   }
 
-  void _openAddSessionDialog(UserModel director) {
-    String? selectedCourse;
-    String? selectedClass;
-    String? selectedTeacher;
-    final roomCtrl = TextEditingController(text: 'Salle 101');
-    int dayOfWeek = 1;
-    final startCtrl = TextEditingController(text: '08:30');
-    final endCtrl = TextEditingController(text: '10:30');
+  void _openAddSessionDialog(
+    UserModel director, {
+    int? initialDay,
+    String? initialStart,
+    String? initialEnd,
+    SessionModel? existingSession,
+  }) {
+    final isEdit = existingSession != null;
+    String? selectedCourse = existingSession?.courseId;
+    String? selectedClass = existingSession?.classId;
+    String? selectedTeacher = existingSession?.teacherId;
+    final roomCtrl = TextEditingController(
+      text: existingSession?.room ?? 'Salle 101',
+    );
+    int dayOfWeek = existingSession?.dayOfWeek ?? initialDay ?? 1;
+    final startCtrl = TextEditingController(
+      text: existingSession?.startTime ?? initialStart ?? '08:30',
+    );
+    final endCtrl = TextEditingController(
+      text: existingSession?.endTime ?? initialEnd ?? '10:30',
+    );
 
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) {
           return AlertDialog(
-            title: const Text(AppStrings.addSession),
+            title: Text(isEdit ? 'Modifier / Déplacer la séance' : AppStrings.addSession),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -1041,18 +1295,31 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
                     builder: (context, snap) {
                       final courses = snap.data ?? [];
                       return DropdownButtonFormField<String>(
-                        value: selectedCourse,
+                        value: courses.any((c) => c.name == selectedCourse)
+                            ? selectedCourse
+                            : null,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Cours'),
                         items: courses
                             .map(
                               (c) => DropdownMenuItem(
                                 value: c.name,
-                                child: Text(c.name),
+                                child: Text(
+                                  c.name,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             )
                             .toList(),
-                        onChanged: (v) =>
-                            setDialogState(() => selectedCourse = v),
+                        onChanged: (v) {
+                          setDialogState(() {
+                            selectedCourse = v;
+                            final match = courses.where((c) => c.name == v).toList();
+                            if (match.isNotEmpty) {
+                              selectedTeacher ??= match.first.teacherId;
+                            }
+                          });
+                        },
                       );
                     },
                   ),
@@ -1062,13 +1329,16 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
                     builder: (context, snap) {
                       final classes = snap.data ?? [];
                       return DropdownButtonFormField<String>(
-                        value: selectedClass,
+                        value: classes.any((c) => c.name == selectedClass)
+                            ? selectedClass
+                            : null,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Classe'),
                         items: classes
                             .map(
                               (c) => DropdownMenuItem(
                                 value: c.name,
-                                child: Text(c.name),
+                                child: Text(c.name.toUpperCase()),
                               ),
                             )
                             .toList(),
@@ -1085,7 +1355,10 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
                     builder: (context, snap) {
                       final teachers = snap.data ?? [];
                       return DropdownButtonFormField<String>(
-                        value: selectedTeacher,
+                        value: teachers.any((t) => t.uid == selectedTeacher)
+                            ? selectedTeacher
+                            : null,
+                        isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Enseignant',
                         ),
@@ -1093,7 +1366,10 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
                             .map(
                               (t) => DropdownMenuItem(
                                 value: t.uid,
-                                child: Text(t.fullName),
+                                child: Text(
+                                  t.fullName,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             )
                             .toList(),
@@ -1157,20 +1433,27 @@ class _DirectorTimetableScreenState extends State<DirectorTimetableScreen>
                 onPressed: () async {
                   if (selectedCourse == null || selectedClass == null) return;
                   Navigator.pop(ctx);
-                  await _timetableService.createSession(
-                    SessionModel(
-                      id: '',
-                      courseId: selectedCourse!,
-                      classId: selectedClass!,
-                      teacherId: selectedTeacher ?? director.uid,
-                      room: roomCtrl.text.trim(),
-                      dayOfWeek: dayOfWeek,
-                      startTime: startCtrl.text.trim(),
-                      endTime: endCtrl.text.trim(),
-                      recurring: true,
-                    ),
-                    director,
+                  final newModel = SessionModel(
+                    id: existingSession?.id ?? '',
+                    courseId: selectedCourse!,
+                    classId: selectedClass!,
+                    teacherId: selectedTeacher ?? director.uid,
+                    room: roomCtrl.text.trim(),
+                    dayOfWeek: dayOfWeek,
+                    startTime: startCtrl.text.trim(),
+                    endTime: endCtrl.text.trim(),
+                    recurring: existingSession?.recurring ?? true,
+                    date: existingSession?.date,
                   );
+                  if (isEdit) {
+                    await _timetableService.updateSession(
+                      existingSession,
+                      newModel,
+                      director,
+                    );
+                  } else {
+                    await _timetableService.createSession(newModel, director);
+                  }
                 },
                 child: const Text(AppStrings.save),
               ),

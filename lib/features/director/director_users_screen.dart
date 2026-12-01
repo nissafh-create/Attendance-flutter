@@ -7,7 +7,6 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/auth_service.dart';
 import '../../services/timetable_service.dart';
-import '../../services/seed_service.dart';
 
 class DirectorUsersScreen extends StatefulWidget {
   const DirectorUsersScreen({super.key});

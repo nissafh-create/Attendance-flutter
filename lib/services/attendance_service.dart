@@ -140,4 +140,16 @@ class AttendanceService {
     return _attendanceRef.snapshots().map((snap) =>
         snap.docs.map((d) => AttendanceModel.fromMap(d.data() as Map<String, dynamic>, d.id)).toList());
   }
+
+  /// Streams attendance records within an inclusive YYYY-MM-DD date range
+  Stream<List<AttendanceModel>> getAttendanceForDateRangeStream(
+      String startDate, String endDate) {
+    return _attendanceRef
+        .where('date', isGreaterThanOrEqualTo: startDate)
+        .where('date', isLessThanOrEqualTo: endDate)
+        .snapshots()
+        .map((snap) => snap.docs
+            .map((d) => AttendanceModel.fromMap(d.data() as Map<String, dynamic>, d.id))
+            .toList());
+  }
 }

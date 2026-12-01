@@ -18,7 +18,8 @@ class TeacherMainScaffold extends StatefulWidget {
 }
 
 class _TeacherMainScaffoldState extends State<TeacherMainScaffold> {
-  int _currentIndex = 0;
+  // Section 16: Timetable is the default landing screen after login for teachers
+  int _currentIndex = 1;
 
   void _openAttendanceSheet(SessionModel session) {
     Navigator.of(context).push(
