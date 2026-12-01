@@ -126,19 +126,41 @@ class _TeacherSessionAttendanceScreenState extends State<TeacherSessionAttendanc
           return StreamBuilder<List<AttendanceModel>>(
             stream: _attService.getSessionAttendanceStream(widget.session.id, _selectedDate),
             builder: (context, snapRecords) {
+              if (snapRecords.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+
               final existingRecords = snapRecords.data ?? [];
               final recordMap = {for (var r in existingRecords) r.studentId: r};
 
-              // Initialize statuses if not set yet
+              // Initialize statuses once records are loaded
               for (final s in students) {
                 if (!_statuses.containsKey(s.uid)) {
                   if (recordMap.containsKey(s.uid)) {
-                    _statuses[s.uid] = recordMap[s.uid]!.status.toLowerCase();
+                    final rec = recordMap[s.uid]!;
+                    _statuses[s.uid] = (rec.status == 'pending' && rec.studentDeclaration != null)
+                        ? rec.studentDeclaration!.toLowerCase()
+                        : rec.status.toLowerCase();
                   } else {
-                    _statuses[s.uid] = 'present'; // Default to present
+                    _statuses[s.uid] = 'present';
                   }
                 }
               }
+
+              // Sort students: unvalidated self-declarations first, then alphabetical
+              students.sort((a, b) {
+                final recA = recordMap[a.uid];
+                final recB = recordMap[b.uid];
+                final pendA = recA != null && !recA.validated && recA.declaredBy == 'student';
+                final pendB = recB != null && !recB.validated && recB.declaredBy == 'student';
+                if (pendA && !pendB) return -1;
+                if (!pendA && pendB) return 1;
+                return a.fullName.compareTo(b.fullName);
+              });
+
+              final pendingSelfCount = existingRecords
+                  .where((r) => !r.validated && r.declaredBy == 'student')
+                  .length;
 
               return Column(
                 children: [
@@ -163,6 +185,18 @@ class _TeacherSessionAttendanceScreenState extends State<TeacherSessionAttendanc
                               '${students.length} élèves inscrits  •  Salle ${widget.session.room}',
                               style: const TextStyle(fontSize: 12, color: AppTheme.textMuted),
                             ),
+                            if (pendingSelfCount > 0)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Text(
+                                  '$pendingSelfCount auto-déclaration(s) à valider en haut de liste',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.orange.shade800,
+                                  ),
+                                ),
+                              ),
                           ],
                         ),
                         OutlinedButton.icon(
@@ -190,8 +224,19 @@ class _TeacherSessionAttendanceScreenState extends State<TeacherSessionAttendanc
                             itemBuilder: (context, index) {
                               final student = students[index];
                               final existing = recordMap[student.uid];
+                              final isPendingSelf = existing != null &&
+                                  !existing.validated &&
+                                  existing.declaredBy == 'student';
 
                               return Card(
+                                color: isPendingSelf ? const Color(0xFFFFFBEB) : Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                  side: BorderSide(
+                                    color: isPendingSelf ? Colors.orange.shade400 : const Color(0xFFEEF0F4),
+                                    width: isPendingSelf ? 1.5 : 1.0,
+                                  ),
+                                ),
                                 child: Padding(
                                   padding: const EdgeInsets.all(14),
                                   child: Column(
@@ -225,14 +270,24 @@ class _TeacherSessionAttendanceScreenState extends State<TeacherSessionAttendanc
                                           if (existing?.studentDeclaration != null) ...[
                                             const SizedBox(width: 8),
                                             Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                               decoration: BoxDecoration(
-                                                color: const Color(0xFFF0F4F8),
-                                                borderRadius: BorderRadius.circular(6),
+                                                color: isPendingSelf
+                                                    ? Colors.orange.shade100
+                                                    : const Color(0xFFF0F4F8),
+                                                borderRadius: BorderRadius.circular(8),
                                               ),
                                               child: Text(
-                                                'Déclaré: ${existing!.studentDeclaration}',
-                                                style: const TextStyle(fontSize: 11, color: Color(0xFF475569)),
+                                                isPendingSelf
+                                                    ? 'À valider : ${existing!.studentDeclaration == 'present' ? 'Présent' : 'Absent'}'
+                                                    : 'Déclaré : ${existing!.studentDeclaration == 'present' ? 'Présent' : 'Absent'}',
+                                                style: TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: isPendingSelf ? FontWeight.bold : FontWeight.normal,
+                                                  color: isPendingSelf
+                                                      ? Colors.orange.shade900
+                                                      : const Color(0xFF475569),
+                                                ),
                                               ),
                                             ),
                                           ],
